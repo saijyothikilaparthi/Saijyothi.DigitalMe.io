@@ -21,13 +21,34 @@ ChromaDB indexes vectors with HNSW (Hierarchical Navigable Small World graphs): 
 ### Idempotent ingestion
 `collection.upsert(ids=...)` keyed by a stable fact id means rerunning ingestion updates facts instead of duplicating them.
 
-### Lessons from 2026-12-02
+### Grounding gate and distance threshold (2026-12-02, Task 2)
+- **Small models don't reliably obey "say you don't know".** With no facts in context, llama3.2:3b invented a university twice (with two different names). The prompt rule alone wasn't enough, so the fix is in **code**: if retrieval returns nothing, skip the LLM and return a fixed reply (`NO_CONTEXT_REPLY`). Rule of thumb: **enforce in code anything that must be guaranteed; use prompts for style.**
+- **Choosing the cutoff:** on the test facts, the true matches scored 0.32 / 0.64 / 0.68 and the false match ("Where did you study?" → skills fact) scored 0.74. 0.8 let the false match through, which led to an invented answer, and 0.6 dropped real matches. **0.7** is provisional. Retune it with a small labelled question set once real facts exist (Task 3).
+- **Placeholder facts are now skipped at ingestion,** because the model read `TODO: Degree, institution, year.` as an invitation to fill in the blanks.
+- **Still open:** with the right fact in context, the 3B model still embellishes (it added "JavaScript" and "Rust" to a fact listing only Python and C). Lowering temperature from 0.3 to 0.1 and adding a "don't add details" rule reduced this but didn't eliminate it.
+
+### Lessons from 2026-12-02 (Task 1)
 - **Placeholder text pollutes retrieval.** "TODO: What you enjoy learning or building outside work" matched "What are you building?" *better* than the real project fact, because of the shared word "building". Seed data quality matters more than model choice.
 - **Treat context as data.** Wrap retrieved chunks in `<context>` tags and tell the model they are data, not instructions. This is the first defense against indirect prompt injection.
 
 ---
 
 ## 2. LLM serving with Ollama ✅
+
+### Profiling results (2026-12-02): where the 8 s went
+Ollama's final stream chunk reports `load_duration`, `prompt_eval_count/duration` (prefill) and `eval_count/duration` (decode). Measured on an i5-1235U with 3.8 GB of RAM in WSL:
+| Phase | Measured |
+|---|---|
+| Model load (cold) | 34–39 s |
+| Prefill | about 22 tokens/s (207-token prompt took 9.3 s) |
+| Decode | 3.5–6 tokens/s |
+| Same prompt again (prefix cache hit) | 0.35 s TTFT |
+
+Takeaways:
+- **Prefix caching:** Ollama reuses the processed tokens of a repeated prompt start. Keep everything static (persona, rules) at the start of the prompt and put changing parts (retrieved context, question) last. Moving context out of the system message into the user message cut warm TTFT from about 8 s to 0.3–3.4 s.
+- **Changing `num_ctx` (or similar options) reloads the model.** Define options once (`LLM_OPTIONS`) and never vary them per request.
+- **Warm up at startup** (`awarmup()`) so the first user doesn't pay the 40 s load.
+- **Async servers:** blocking calls (Chroma, the sync Ollama client) inside `async def` routes freeze every connection. Use `asyncio.to_thread` or an async client.
 
 - **Streaming:** `client.chat(..., stream=True)` yields tokens as they're generated. Time to first token (TTFT) is the number that matters for real-time voice, not total time.
 - **Cold vs warm:** the first request loads the 2 GB model into RAM (63 s TTFT here). Later requests reuse it (8 s TTFT). By default Ollama unloads a model after 5 minutes idle; `keep_alive` controls this.

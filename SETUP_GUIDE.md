@@ -30,8 +30,32 @@ uv pip install --python .venv/bin/python -r requirements.txt
 ### 1.4 Edit your persona
 Replace every `TODO` in `data/persona.json`, then rerun the smoke test (ingestion updates existing facts by id, so it's safe to run repeatedly).
 
-## 2. API server 📐 (Phase 1, Task 2)
-`uvicorn backend.app.main:app --reload`. Not written yet.
+## 2. API server ✅ (verified 2026-12-02)
+```bash
+.venv/bin/uvicorn backend.app.main:app --port 8000
+```
+Startup takes about 40 s the first time, because it loads the model into RAM. Wait for `Application startup complete`.
+
+```bash
+curl localhost:8000/health
+curl localhost:8000/chat -H 'content-type: application/json' -d '{"question":"What skills do you have?"}'
+```
+Interactive docs: http://localhost:8000/docs
+
+WebSocket test (`websockets` is installed with `uvicorn[standard]`):
+```bash
+.venv/bin/python -c "
+import asyncio, json, websockets
+async def main():
+    async with websockets.connect('ws://localhost:8000/ws/chat') as ws:
+        await ws.send(json.dumps({'question': 'What skills do you have?'}))
+        while (m := json.loads(await ws.recv()))['type'] != 'done':
+            print(m.get('text', m), end='', flush=True)
+        print('\n', m)
+asyncio.run(main())"
+```
+
+Facts whose text starts with `TODO` are **not** loaded. With only placeholders, `/health` shows `"facts": 0` and every answer is the "I don't have that in my knowledge base yet" fallback. That's expected.
 
 ## 3. Speech: STT and TTS 📐 (Phase 2)
 Faster-Whisper (int8, CPU) and Kokoro-82M / F5-TTS. Not installed yet.
@@ -47,4 +71,7 @@ Next.js client. Not created yet.
 |---|---|
 | `ConnectionError` to `localhost:11434` | Ollama isn't running: `ollama serve` |
 | First query hangs for minutes | Embedding model is downloading (one-time) |
-| First answer takes about 60 s | Cold model load; later queries are faster while Ollama keeps the model loaded (5 minutes by default) |
+| First answer takes about 60 s | Cold model load. The API server warms the model at startup and keeps it loaded for 30 minutes (`KEEP_ALIVE`) |
+| Every answer is "I don't have that in my knowledge base yet" | No facts were loaded (all still `TODO`) or nothing matched closely enough (`MAX_DISTANCE`) |
+| A request suddenly takes about 40 s again | Something changed `LLM_OPTIONS` (e.g. `num_ctx`), which makes Ollama reload the model. Keep the options fixed |
+| Port 8000 already in use | An old server is still running: `ps -eo pid,args \| grep "[u]vicorn"` and kill that pid |

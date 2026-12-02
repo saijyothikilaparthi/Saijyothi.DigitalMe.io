@@ -25,6 +25,7 @@ Any AI coding agent (Claude Code, Copilot, Cursor, etc.) working in this repo mu
 - Subject line of 72 characters or fewer; the body explains *what* and *why*.
 - Stage cleanly: no `.venv/`, `data/chroma/`, `.env`, model weights, or audio/video recordings.
 - Commit only when the owner asks.
+- Commits are authored by the owner and read as normal human commits: **no** `Co-Authored-By` AI trailers and no "Generated with…" footers in commits or PRs.
 
 ## 4. Safety mandates
 - **No secrets in git.** API keys, ngrok tokens, and JWT secrets go in `.env` (gitignored).

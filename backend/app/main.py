@@ -1,0 +1,110 @@
+"""FastAPI entry point for the Digital Me brain.
+
+Run:  .venv/bin/uvicorn backend.app.main:app --port 8000
+
+Endpoints
+- GET  /health   liveness + knowledge-base size
+- POST /chat     one-shot answer (JSON in, JSON out)
+- WS   /ws/chat  streaming tokens; client sends {"question": "...", "k": 3}
+                 server replies {"type":"sources"} -> many {"type":"token"} -> {"type":"done"}
+"""
+
+from __future__ import annotations
+
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field, ValidationError
+
+from backend.app.brain.rag_engine import RAGEngine, RetrievedChunk
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    k: int = Field(default=3, ge=1, le=5)
+
+
+class Source(BaseModel):
+    id: str
+    category: str
+    distance: float
+
+
+class ChatResponse(BaseModel):
+    answer: str
+    sources: list[Source]
+    ttft_ms: float
+    total_ms: float
+
+
+def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
+    return [Source(id=c.id, category=c.category, distance=round(c.distance, 3)) for c in chunks]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    engine = RAGEngine()
+    engine.ingest_persona()
+    await engine.awarmup()
+    app.state.engine = engine
+    yield
+
+
+app = FastAPI(title="Digital Me Brain", lifespan=lifespan)
+
+
+@app.get("/health")
+async def health() -> dict:
+    engine: RAGEngine = app.state.engine
+    return {"status": "ok", "model": engine.model, "facts": engine.collection.count()}
+
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat(req: ChatRequest) -> ChatResponse:
+    engine: RAGEngine = app.state.engine
+    t0 = time.perf_counter()
+    chunks = await engine.aretrieve(req.question, req.k)
+    parts: list[str] = []
+    ttft = None
+    async for tok in engine.astream(req.question, chunks):
+        if ttft is None:
+            ttft = time.perf_counter() - t0
+        parts.append(tok)
+    total = time.perf_counter() - t0
+    return ChatResponse(
+        answer="".join(parts),
+        sources=_sources(chunks),
+        ttft_ms=round((ttft or total) * 1000, 1),
+        total_ms=round(total * 1000, 1),
+    )
+
+
+@app.websocket("/ws/chat")
+async def ws_chat(ws: WebSocket) -> None:
+    engine: RAGEngine = ws.app.state.engine
+    await ws.accept()
+    try:
+        while True:
+            try:
+                req = ChatRequest.model_validate(await ws.receive_json())
+            except (ValidationError, ValueError) as exc:
+                await ws.send_json({"type": "error", "detail": str(exc)[:300]})
+                continue
+
+            t0 = time.perf_counter()
+            chunks = await engine.aretrieve(req.question, req.k)
+            await ws.send_json({"type": "sources", "sources": [s.model_dump() for s in _sources(chunks)]})
+
+            ttft = None
+            async for tok in engine.astream(req.question, chunks):
+                if ttft is None:
+                    ttft = time.perf_counter() - t0
+                await ws.send_json({"type": "token", "text": tok})
+
+            total = time.perf_counter() - t0
+            await ws.send_json(
+                {"type": "done", "ttft_ms": round((ttft or total) * 1000, 1), "total_ms": round(total * 1000, 1)}
+            )
+    except WebSocketDisconnect:
+        pass

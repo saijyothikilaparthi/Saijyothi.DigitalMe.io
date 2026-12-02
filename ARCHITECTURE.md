@@ -12,7 +12,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
    │  mic audio ▲ avatar video + audio
    ▼            │
  ┌──────────────────────────── Local laptop (CPU) ────────────────────────────┐
- │ FastAPI + WebSockets 📐                                                    │
+ │ FastAPI + WebSockets ✅ /health /chat /ws/chat  (backend/app/main.py)      │
  │   ├─ STT: Faster-Whisper int8, streaming 📐                                │
  │   ├─ Brain: RAGEngine ✅  (backend/app/brain/rag_engine.py)                │
  │   │     ├─ ChromaDB (data/chroma, cosine, all-MiniLM-L6-v2) ✅             │
@@ -30,8 +30,8 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 1. The browser streams mic audio to `/ws/talk`.
 2. Faster-Whisper produces partial transcripts and a final transcript when the speaker pauses (end-of-speech detection).
 3. Guardrails check the transcript (Presentation Mode).
-4. `RAGEngine.retrieve()` runs a top-k cosine search over ChromaDB and drops chunks with distance > 0.8.
-5. `RAGEngine.stream_answer()` streams tokens from Ollama.
+4. `RAGEngine.retrieve()` runs a top-k cosine search over ChromaDB and drops chunks with distance > 0.7 (`MAX_DISTANCE`, provisional).
+5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama) plus a user message holding `<context>` and the question.
 6. A sentence splitter groups tokens into sentences, and each sentence goes to TTS as soon as it's complete.
 7. TTS audio chunks go (a) to the browser and (b) through ngrok to Colab.
 8. MuseTalk renders mouth-region frames for each audio chunk and streams them back to the browser, synced with the audio.
@@ -63,16 +63,26 @@ The prompt is assembled as: L4 rules + L3 retrieved facts (+ L2 episodes in Camp
 | STT finalization after end of speech | 150 ms | — |
 | Guardrails | 50 ms | — |
 | Retrieval (embed + top-k) | 30 ms | not isolated yet |
-| LLM time to first token | 200 ms | **8.0 s warm / 63 s cold** ❌ |
+| LLM time to first token | 200 ms | **0.3–3.4 s warm** (was 8.0 s before prompt caching; cold start is absorbed by warmup at server start) ❌ |
 | TTS first audio chunk | 120 ms | — |
 | Network + first avatar frame | 80 ms | — |
 | **Total** | **630 ms** | — |
 
-The LLM stage is currently about 40x over its own budget. See `PROJECT_STATE.md` for the plan to fix it.
+The LLM stage is still 1.5–17x over its own budget, and decoding runs at about 3.5–6 tokens/s on this CPU (an i5-1235U with 3.8 GB of RAM available to WSL). See `PROJECT_STATE.md`.
 
-## 7. Code map
+## 7. API (backend/app/main.py) ✅
+| Endpoint | Request | Response |
+|---|---|---|
+| `GET /health` | — | `{"status","model","facts"}` |
+| `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3}` | `{"answer","sources":[{id,category,distance}],"ttft_ms","total_ms"}`; invalid input returns 422 |
+| `WS /ws/chat` | send `{"question", "k"}` (repeat on the same socket) | `sources` → many `token` → `done{ttft_ms,total_ms}`; invalid input returns `{"type":"error"}` and the socket stays open |
+
+The engine is created once in the FastAPI `lifespan` hook: it syncs persona facts, then warms the model. Chroma calls run in a thread (`asyncio.to_thread`); Ollama uses `AsyncClient`, so the event loop never blocks.
+
+## 8. Code map
 | Path | Purpose |
 |---|---|
-| `backend/app/brain/rag_engine.py` | `RAGEngine`: ingest, retrieve, answer, stream_answer |
+| `backend/app/main.py` | FastAPI app, request/response models, REST + WebSocket endpoints |
+| `backend/app/brain/rag_engine.py` | `RAGEngine`: ingest (skips TODO facts, deletes stale ones), retrieve, grounding gate, sync + async generation, warmup |
 | `data/persona.json` | L4 identity + seed L3 facts |
 | `data/chroma/` | ChromaDB persistent store (gitignored, rebuilt by ingestion) |
