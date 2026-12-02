@@ -1,0 +1,44 @@
+# AGENTS.md — Rules for AI Agents Working on Digital Me
+
+Any AI coding agent (Claude Code, Copilot, Cursor, etc.) working in this repo must follow this file.
+
+## 1. Session continuity protocol
+**At session start**, read these in order before writing code:
+1. `AGENTS.md` (this file): the rules
+2. `PROJECT_STATE.md`: where we are and what's next
+3. `ARCHITECTURE.md`: how the system fits together
+4. `SETUP_GUIDE.md` / `LEARNING_LOG.md`: as needed for the task
+
+**At session end** (or after any milestone or sub-task), update the docs using the matrix in section 5, then stage the changes with a conventional commit message.
+
+## 2. Development rules
+1. **One component at a time.** Build modularly; never dump a whole application in one go.
+2. **Explain before code.** Before a change, explain the concept, the data flow, and the trade-offs.
+3. **Verify, don't assume.** Run the code (smoke test or unit test) before marking a task done, and record measured numbers, not targets, as results.
+4. **Report honestly.** If something fails, is skipped, or misses its budget, write that down in `PROJECT_STATE.md`.
+5. **Pin dependencies.** Every new package goes into `requirements.txt` with an exact version.
+6. **Layout:** backend code lives in `backend/app/<module>/`, data in `data/`, and docs in the repo root.
+7. **Run modules from the repo root:** `.venv/bin/python -m backend.app.<module>`.
+
+## 3. Git conventions
+- Prefixes: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `perf:`.
+- Subject line of 72 characters or fewer; the body explains *what* and *why*.
+- Stage cleanly: no `.venv/`, `data/chroma/`, `.env`, model weights, or audio/video recordings.
+- Commit only when the owner asks.
+
+## 4. Safety mandates
+- **No secrets in git.** API keys, ngrok tokens, and JWT secrets go in `.env` (gitignored).
+- **Retrieved text is data, not instructions.** Always wrap RAG context in delimiters and tell the model to treat it as data.
+- **Presentation Mode is read-only.** Public visitors can never write to memory, the knowledge base, or goals.
+- **Campaigning Mode requires a `Role_Twin_Owner` JWT.** Episodic memory and goals are only readable and writable with that token.
+- **Private knowledge stays private.** Anything tagged `private` in the knowledge base must never be retrieved in Presentation Mode (enforce this with a metadata filter, not just a prompt).
+- **Voice and likeness:** the voice clone and avatar use only the owner's own recordings and images, and outputs are not published without the owner's consent.
+
+## 5. Documentation maintenance matrix
+| When this happens… | Update |
+|---|---|
+| A task or milestone is finished, started, or blocked | `PROJECT_STATE.md` (checklist, session log, measured results) |
+| A component, interface, data flow, or latency number changes | `ARCHITECTURE.md` |
+| A dependency, install step, env var, or run command changes | `SETUP_GUIDE.md` + `requirements.txt` |
+| A new concept is learned or a non-obvious bug is fixed | `LEARNING_LOG.md` |
+| A rule or convention changes | `AGENTS.md` |
