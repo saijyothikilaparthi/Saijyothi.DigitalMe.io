@@ -27,6 +27,7 @@ import ollama
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
+from backend.app.brain.questions import is_introduction, names_unlisted_skill
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = PROJECT_ROOT / "data"
@@ -141,6 +142,13 @@ class RAGEngine:
                 res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
             )
         }
+        # Checked against visible facts only, so public mode learns nothing from private ones.
+        if names_unlisted_skill(query, [c.text for c in ranked.values()]):
+            return []
+        if is_introduction(query):
+            about = self.collection.get(where={"category": "about"}, include=[])["ids"]
+            order = [f["id"] for f in self.persona.get("core_facts", [])]
+            return [ranked[i] for i in order if i in about and i in ranked][:k]
         vector_hits = [i for i, c in ranked.items() if c.distance <= MAX_DISTANCE]
         keyword_hits = keyword_search(query, {i: c.text for i, c in ranked.items()})
 
@@ -151,6 +159,14 @@ class RAGEngine:
         qualified = set(vector_hits) | set(keyword_hits)
         best = sorted(qualified, key=lambda i: (-scores[i], ranked[i].distance))
         return [ranked[i] for i in best[:k]]
+
+    def links_for(self, chunks: list[RetrievedChunk]) -> list[dict]:
+        """Links attached to the retrieved facts. They come straight from the persona
+        files, never from the model, so a URL can't be mistyped or invented."""
+        ids = {c.id for c in chunks}
+        facts = self.persona.get("core_facts", []) + self.private_facts
+        found = {link["url"]: link for f in facts if f["id"] in ids for link in f.get("links", [])}
+        return list(found.values())
 
     # ---------- prompt ----------
 
@@ -249,8 +265,11 @@ if __name__ == "__main__":
     t0 = time.perf_counter()
     first = None
     print("A: ", end="", flush=True)
+    links = engine.links_for(engine.retrieve(q))
     for tok in engine.stream_answer(q):
         if first is None:
             first = time.perf_counter() - t0
         print(tok, end="", flush=True)
     print(f"\n\n(time to first token: {first:.2f}s, total: {time.perf_counter() - t0:.2f}s)")
+    for link in links:
+        print(f"{link['label']}: {link['url']}")

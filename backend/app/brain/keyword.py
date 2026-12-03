@@ -23,13 +23,17 @@ STOPWORDS = frozenset(
     worked working would you your yours yourself""".split()
 )
 
+# Short names people use, keyed as they look after plural stripping.
+ALIASES = {"postgre": "postgresql"}
+
 
 def tokenize(text: str) -> list[str]:
     """Lowercase content words, with a plain plural 's' removed ('apis' -> 'api').
     Hyphenated words stay whole, so 'AI-native' does not match 'React Native'."""
     found = re.findall(r"[a-z0-9+#]+(?:-[a-z0-9+#]+)*", text.lower())
     words = (w for w in found if len(w) > 1 and w not in STOPWORDS)
-    return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words]
+    stems = (w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
+    return [ALIASES.get(w, w) for w in stems]
 
 
 def keyword_search(query: str, docs: dict[str, str]) -> list[str]:

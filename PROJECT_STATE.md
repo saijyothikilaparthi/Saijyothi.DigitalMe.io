@@ -20,7 +20,7 @@ _Last updated: 2026-12-03_
 - [ ] **Phase 4** Presentation vs Campaigning modes, guardrails, JWT auth, Next.js frontend
 
 ## Next action
-Fix the overclaiming and "Tell me about yourself" (see Known issues), then finish **P1.T3** with chunked document ingestion. The owner will share more personal details later: public facts go in `data/persona.json`, private ones in `data/persona.private.json`.
+Finish **P1.T3** with chunked document ingestion. The owner will share more personal details later: public facts go in `data/persona.json`, private ones in `data/persona.private.json`.
 
 ## Environment
 - Machine: Intel i5-1235U, WSL2 with 3.8 GB of RAM, CPU only
@@ -38,6 +38,7 @@ Fix the overclaiming and "Tell me about yourself" (see Known issues), then finis
 | `9835d4b` | feat: add real persona facts with public/private visibility split | ✅ |
 | `3eee30e` | feat: add hybrid retrieval and a retrieval eval | ✅ |
 | `ac149bd` | docs: add README and keep the implementation sketch | ✅ |
+| `378a4ea` | perf: reuse the embedding model between queries | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -65,9 +66,8 @@ Fix the overclaiming and "Tell me about yourself" (see Known issues), then finis
 - Rechecked 5 answers after the reframe: all correct and in character, nothing invented, 3.6–6.1 s total each.
 
 ## Known issues
-- **Overclaiming a near match (serious for a public twin):** "Do you know React Native?" is answered "I know React Native", which no fact says. Vector search alone admits the React.js fact (0.509), so this is the 3B model, not hybrid search. The retrieval eval can't catch it.
-- **"Tell me about yourself" retrieves nothing,** so the visitor gets the fallback reply.
-- **3 of 7 should-refuse questions still get facts** (salary 0.697, travel 0.649, work experience 0.647). The LLM answered "I don't know" to all three in one run.
+- **Overclaiming is only blocked for fixed phrasings** ("Do you know X?", "Have you used X?"). "Tell me about your React Native experience" still reaches the model; it answered honestly in one run.
+- **3 of 11 should-refuse questions still get facts** (salary 0.697, travel 0.649, work experience 0.647). The LLM answered "I don't know" to all three in one run.
 - **Retrieval is still over its 30 ms budget:** median 80–83 ms (was 345 ms before the embedding model was reused).
 - **Embellishment:** much reduced after the reframe, but the 3B model can still add details not in context (seen earlier: "JavaScript", "Rust"). Options: a post-check for words not in the context, more examples, or a larger model on the Colab GPU.
 - **`MAX_DISTANCE = 0.7` is provisional:** true and false vector matches overlap (about 0.64–0.70), so it was left unchanged rather than tuned to the eval set.
@@ -108,3 +108,16 @@ Fix the overclaiming and "Tell me about yourself" (see Known issues), then finis
 - `RAGEngine` now holds one `ONNXMiniLM_L6_V2` instance and passes vectors to Chroma for both ingestion and queries.
 - Over the 34 eval questions: median 345 → 83 ms, p95 524 → 102 ms. Retrieved ids and distances (to 3 decimals) were identical, and eval scores unchanged.
 - API re-tested: `/health` (25 facts), two `/chat` requests and one `/ws/chat` question all worked. `/chat` "Do you know React?" had TTFT 10.0 s, far above the earlier 0.3–3.4 s range (single run, cause not investigated).
+
+### False skill claims and introductions
+- Added `backend/app/brain/questions.py`, plus a `postgres` alias in keyword search.
+- Eval grew from 34 to 44 cases: 41/44 pass (answerable 26/26, refusal 8/11, privacy 4/4, owner 3/3).
+- LLM check: "Do you know React Native?" and "Have you used Django?" now get the fixed reply; "Do you know React?" and "Tell me about yourself" are answered.
+- The owner confirmed they don't know React Native.
+
+### Project links
+- Facts can carry `links`; `/chat` and `/ws/chat` return them beside the answer, taken from the persona file and not from the model. Added the public Opulence repo (client project) to both gift platform facts.
+- Eval: 42/45 (answerable 27/27, refusal 8/11, privacy 4/4, owner 3/3). `/chat` and `/ws/chat` tested; "Tell me about Opulence" TTFT 11.6 s (single run).
+- Corrected facts to match what the owner confirmed: Opulence is deployed on Render and has an admin login using JWT sessions; the tools list now names Render in place of Zoho Catalyst (not used yet).
+- Added the live site link. Still missing: links for BalaGuruAI and Digital Me.
+- Eval: 43/46 (answerable 27/27, refusal 9/12, privacy 4/4, owner 3/3).

@@ -40,6 +40,7 @@ Checks which facts each question in `data/eval_questions.json` retrieves, withou
   {"core_facts": [{"id": "family-parents", "category": "family", "text": "My mother's name is ..."}]}
   ```
 - **Writing facts that retrieve well:** one topic per fact, first person, and use the words people actually ask with ("You can contact me on LinkedIn at…" matches "How can I contact you?" better than "My LinkedIn is…").
+- A fact may carry `"links": [{"label": "...", "url": "..."}]`. They are returned beside the answer whenever that fact is retrieved.
 - Rerun the smoke test or restart the API after editing. Ingestion updates facts by id and removes deleted ones, so it's safe to run repeatedly.
 
 ## 2. API server ✅ (verified 2026-12-02)

@@ -6,7 +6,7 @@ Endpoints
 - GET  /health   liveness + knowledge-base size
 - POST /chat     one-shot answer (JSON in, JSON out)
 - WS   /ws/chat  streaming tokens; client sends {"question": "...", "k": 3}
-                 server replies {"type":"sources"} -> many {"type":"token"} -> {"type":"done"}
+                 server replies {"type":"sources", "links": [...]} -> many {"type":"token"} -> {"type":"done"}
 """
 
 from __future__ import annotations
@@ -31,9 +31,15 @@ class Source(BaseModel):
     distance: float
 
 
+class Link(BaseModel):
+    label: str
+    url: str
+
+
 class ChatResponse(BaseModel):
     answer: str
     sources: list[Source]
+    links: list[Link]
     ttft_ms: float
     total_ms: float
 
@@ -75,6 +81,7 @@ async def chat(req: ChatRequest) -> ChatResponse:
     return ChatResponse(
         answer="".join(parts),
         sources=_sources(chunks),
+        links=engine.links_for(chunks),
         ttft_ms=round((ttft or total) * 1000, 1),
         total_ms=round(total * 1000, 1),
     )
@@ -94,7 +101,13 @@ async def ws_chat(ws: WebSocket) -> None:
 
             t0 = time.perf_counter()
             chunks = await engine.aretrieve(req.question, req.k)
-            await ws.send_json({"type": "sources", "sources": [s.model_dump() for s in _sources(chunks)]})
+            await ws.send_json(
+                {
+                    "type": "sources",
+                    "sources": [s.model_dump() for s in _sources(chunks)],
+                    "links": engine.links_for(chunks),
+                }
+            )
 
             ttft = None
             async for tok in engine.astream(req.question, chunks):

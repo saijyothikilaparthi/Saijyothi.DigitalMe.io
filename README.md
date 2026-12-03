@@ -10,6 +10,8 @@ real-time avatar that speaks in my cloned voice, built on open-source models wit
 - Hybrid retrieval: vector search plus BM25 keyword search
 - Public/private fact split, filtered inside the database query
 - A fixed reply, without calling the LLM, when nothing relevant is found
+- A code check against claiming unlisted skills (common phrasings only)
+- Project links returned beside answers, taken from the facts and not from the model
 - FastAPI server: `GET /health`, `POST /chat`, `WS /ws/chat` (token streaming)
 
 ## Planned

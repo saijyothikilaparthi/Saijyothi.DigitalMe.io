@@ -23,6 +23,10 @@ An embedding model turns text into a vector (all-MiniLM-L6-v2 → 384 numbers). 
 - **Good retrieval doesn't stop overclaiming:** given a React.js fact, llama3.2:3b says it knows React Native.
 - Chroma's default embedding function was much slower per call than one reused `ONNXMiniLM_L6_V2` instance (232 ms vs 42 ms). Holding one instance and passing `embeddings` / `query_embeddings` cut median retrieval from 345 ms to 83 ms with identical results.
 
+### Stopping false claims (2026-12-03)
+- A prompt rule ("do not add tools that are not written there") did not stop llama3.2:3b claiming React Native from a React.js fact. A code check that the named skill is written in a fact does.
+- The check matches whole word sequences, so "React" matches "React.js" but "React Native" doesn't. Spelling variants need aliases ("Postgres" → "PostgreSQL").
+
 ### HNSW
 ChromaDB indexes vectors with HNSW (Hierarchical Navigable Small World graphs): approximate nearest-neighbour search that runs in roughly log(n) time rather than comparing against every vector.
 

@@ -30,7 +30,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 1. The browser streams mic audio to `/ws/talk`.
 2. Faster-Whisper produces partial transcripts and a final transcript when the speaker pauses (end-of-speech detection).
 3. Guardrails check the transcript (Presentation Mode).
-4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k.
+4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k. Two code checks run first (`questions.py`): a skill question naming something no visible fact mentions retrieves nothing, and an introduction request returns the "about" facts.
 5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama) plus a user message holding `<context>` and the question.
 6. A sentence splitter groups tokens into sentences, and each sentence goes to TTS as soon as it's complete.
 7. TTS audio chunks go (a) to the browser and (b) through ngrok to Colab.
@@ -82,8 +82,8 @@ The LLM stage is still 1.5–17x over its own budget, and decoding runs at about
 | Endpoint | Request | Response |
 |---|---|---|
 | `GET /health` | — | `{"status","model","facts"}` |
-| `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3}` | `{"answer","sources":[{id,category,distance}],"ttft_ms","total_ms"}`; invalid input returns 422 |
-| `WS /ws/chat` | send `{"question", "k"}` (repeat on the same socket) | `sources` → many `token` → `done{ttft_ms,total_ms}`; invalid input returns `{"type":"error"}` and the socket stays open |
+| `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3}` | `{"answer","sources":[{id,category,distance}],"links":[{label,url}],"ttft_ms","total_ms"}`; invalid input returns 422 |
+| `WS /ws/chat` | send `{"question", "k"}` (repeat on the same socket) | `sources` (with `links`) → many `token` → `done{ttft_ms,total_ms}`; invalid input returns `{"type":"error"}` and the socket stays open |
 
 The engine is created once in the FastAPI `lifespan` hook: it syncs persona facts, then warms the model. Chroma calls run in a thread (`asyncio.to_thread`); Ollama uses `AsyncClient`, so the event loop never blocks.
 
@@ -93,6 +93,7 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/main.py` | FastAPI app, request/response models, REST + WebSocket endpoints |
 | `backend/app/brain/rag_engine.py` | `RAGEngine`: ingest public + private facts (skips TODO facts, deletes stale ones), visibility-filtered retrieve, grounding gate, sync + async generation, warmup |
 | `backend/app/brain/keyword.py` | BM25 keyword search used by `retrieve()` |
+| `backend/app/brain/questions.py` | Skill-claim and introduction checks used by `retrieve()` |
 | `backend/app/brain/eval_retrieval.py` | Retrieval eval over `data/eval_questions.json` |
 | `docs/blueprint/` | Original implementation sketch, reference only (not current) |
 | `data/persona.private.json` | Private L3 facts (gitignored) |
