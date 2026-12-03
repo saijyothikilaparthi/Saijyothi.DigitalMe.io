@@ -21,7 +21,7 @@ An embedding model turns text into a vector (all-MiniLM-L6-v2 → 384 numbers). 
 - **Fusion ranks; it doesn't gate.** An RRF score says nothing about relevance, so each fact must still qualify by distance or keyword before ranking.
 - Keyword matching only adds facts. It can't remove vector false positives.
 - **Good retrieval doesn't stop overclaiming:** given a React.js fact, llama3.2:3b says it knows React Native.
-- Chroma's default embedding function was much slower per call than one reused `ONNXMiniLM_L6_V2` instance (232 ms vs 42 ms).
+- Chroma's default embedding function was much slower per call than one reused `ONNXMiniLM_L6_V2` instance (232 ms vs 42 ms). Holding one instance and passing `embeddings` / `query_embeddings` cut median retrieval from 345 ms to 83 ms with identical results.
 
 ### HNSW
 ChromaDB indexes vectors with HNSW (Hierarchical Navigable Small World graphs): approximate nearest-neighbour search that runs in roughly log(n) time rather than comparing against every vector.

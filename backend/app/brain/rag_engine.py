@@ -24,6 +24,7 @@ from pathlib import Path
 
 import chromadb
 import ollama
+from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
 
@@ -79,6 +80,9 @@ class RAGEngine:
             name=COLLECTION_NAME,
             metadata={"hnsw:space": "cosine"},
         )
+        # One instance for the process: Chroma's default embedding function reloads the
+        # model on every call. Same model, so stored vectors stay compatible.
+        self.embed = ONNXMiniLM_L6_V2()
         self.system_prompt = self._build_system_prompt()
 
     # ---------- ingestion ----------
@@ -101,9 +105,11 @@ class RAGEngine:
             self.collection.delete(ids=stale)
         if not facts:
             return 0
+        texts = [f["text"] for f in facts]
         self.collection.upsert(
             ids=[f["id"] for f in facts],
-            documents=[f["text"] for f in facts],
+            documents=texts,
+            embeddings=self.embed(texts),
             metadatas=[
                 {
                     "category": f.get("category", "general"),
@@ -128,7 +134,7 @@ class RAGEngine:
         if count == 0:
             return []
         # Rank every visible fact: a keyword hit may sit far down the vector ranking.
-        res = self.collection.query(query_texts=[query], n_results=count, where=where)
+        res = self.collection.query(query_embeddings=self.embed([query]), n_results=count, where=where)
         ranked = {
             i: RetrievedChunk(id=i, text=doc, category=meta.get("category", ""), distance=dist)
             for i, doc, meta, dist in zip(

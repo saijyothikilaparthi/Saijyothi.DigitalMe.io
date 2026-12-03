@@ -20,7 +20,7 @@ _Last updated: 2026-12-03_
 - [ ] **Phase 4** Presentation vs Campaigning modes, guardrails, JWT auth, Next.js frontend
 
 ## Next action
-Finish **P1.T3** with chunked document ingestion. Worth doing first: reuse the embedding model between queries (see Known issues). The owner will share more personal details later: public facts go in `data/persona.json`, private ones in `data/persona.private.json`.
+Fix the overclaiming and "Tell me about yourself" (see Known issues), then finish **P1.T3** with chunked document ingestion. The owner will share more personal details later: public facts go in `data/persona.json`, private ones in `data/persona.private.json`.
 
 ## Environment
 - Machine: Intel i5-1235U, WSL2 with 3.8 GB of RAM, CPU only
@@ -35,7 +35,9 @@ Finish **P1.T3** with chunked document ingestion. Worth doing first: reuse the e
 |---|---|---|
 | `8b4a113` | feat: add local RAG brain, persona schema, and project docs | ✅ |
 | `61e39c3` | feat: add FastAPI chat API with streaming and grounding gate | ✅ |
-| `9835d4b` | feat: add real persona facts with public/private visibility split | ❌ |
+| `9835d4b` | feat: add real persona facts with public/private visibility split | ✅ |
+| `3eee30e` | feat: add hybrid retrieval and a retrieval eval | ✅ |
+| `ac149bd` | docs: add README and keep the implementation sketch | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -66,7 +68,7 @@ Finish **P1.T3** with chunked document ingestion. Worth doing first: reuse the e
 - **Overclaiming a near match (serious for a public twin):** "Do you know React Native?" is answered "I know React Native", which no fact says. Vector search alone admits the React.js fact (0.509), so this is the 3B model, not hybrid search. The retrieval eval can't catch it.
 - **"Tell me about yourself" retrieves nothing,** so the visitor gets the fallback reply.
 - **3 of 7 should-refuse questions still get facts** (salary 0.697, travel 0.649, work experience 0.647). The LLM answered "I don't know" to all three in one run.
-- **Retrieval is far over its 30 ms budget:** median 229–398 ms. Measured cause: embedding through the collection's default function takes 232 ms, against 42 ms with one reused ONNX model. Not fixed yet.
+- **Retrieval is still over its 30 ms budget:** median 80–83 ms (was 345 ms before the embedding model was reused).
 - **Embellishment:** much reduced after the reframe, but the 3B model can still add details not in context (seen earlier: "JavaScript", "Rust"). Options: a post-check for words not in the context, more examples, or a larger model on the Colab GPU.
 - **`MAX_DISTANCE = 0.7` is provisional:** true and false vector matches overlap (about 0.64–0.70), so it was left unchanged rather than tuned to the eval set.
 - **Slower than the budget:** TTFT 0.3–3.4 s against a 200 ms LLM share; decoding at 3.5–6 tokens/s is borderline for speech.
@@ -101,3 +103,8 @@ Finish **P1.T3** with chunked document ingestion. Worth doing first: reuse the e
 ### Blueprint documents
 - The owner uploaded blueprint versions of the project docs, which overwrote the working ones. With the owner's approval they were moved aside and the working docs restored. The owner then had the duplicate copies removed; only `docs/blueprint/IMPLEMENTATION.md` is kept (reference only).
 - Added `README.md` (built vs planned) and ignored `*:Zone.Identifier` files.
+
+### Embedding model reuse
+- `RAGEngine` now holds one `ONNXMiniLM_L6_V2` instance and passes vectors to Chroma for both ingestion and queries.
+- Over the 34 eval questions: median 345 → 83 ms, p95 524 → 102 ms. Retrieved ids and distances (to 3 decimals) were identical, and eval scores unchanged.
+- API re-tested: `/health` (25 facts), two `/chat` requests and one `/ws/chat` question all worked. `/chat` "Do you know React?" had TTFT 10.0 s, far above the earlier 0.3–3.4 s range (single run, cause not investigated).

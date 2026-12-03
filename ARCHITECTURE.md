@@ -70,7 +70,7 @@ The prompt is assembled as: L4 rules + L3 retrieved facts (+ L2 episodes in Camp
 |---|---|---|
 | STT finalization after end of speech | 150 ms | — |
 | Guardrails | 50 ms | — |
-| Retrieval (embed + top-k) | 30 ms | **median 229–398 ms** (embedding model not reused) ❌ |
+| Retrieval (embed + top-k) | 30 ms | **median 80–83 ms** (one reused embedding model; was 345 ms) ❌ |
 | LLM time to first token | 200 ms | **0.3–3.4 s warm** (was 8.0 s before prompt caching; cold start is absorbed by warmup at server start) ❌ |
 | TTS first audio chunk | 120 ms | — |
 | Network + first avatar frame | 80 ms | — |
