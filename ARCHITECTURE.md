@@ -30,7 +30,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 1. The browser streams mic audio to `/ws/talk`.
 2. Faster-Whisper produces partial transcripts and a final transcript when the speaker pauses (end-of-speech detection).
 3. Guardrails check the transcript (Presentation Mode).
-4. `RAGEngine.retrieve()` runs a top-k cosine search over ChromaDB and drops chunks with distance > 0.7 (`MAX_DISTANCE`, provisional).
+4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k.
 5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama) plus a user message holding `<context>` and the question.
 6. A sentence splitter groups tokens into sentences, and each sentence goes to TTS as soon as it's complete.
 7. TTS audio chunks go (a) to the browser and (b) through ngrok to Colab.
@@ -70,7 +70,7 @@ The prompt is assembled as: L4 rules + L3 retrieved facts (+ L2 episodes in Camp
 |---|---|---|
 | STT finalization after end of speech | 150 ms | — |
 | Guardrails | 50 ms | — |
-| Retrieval (embed + top-k) | 30 ms | not isolated yet |
+| Retrieval (embed + top-k) | 30 ms | **median 229–398 ms** (embedding model not reused) ❌ |
 | LLM time to first token | 200 ms | **0.3–3.4 s warm** (was 8.0 s before prompt caching; cold start is absorbed by warmup at server start) ❌ |
 | TTS first audio chunk | 120 ms | — |
 | Network + first avatar frame | 80 ms | — |
@@ -92,6 +92,9 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 |---|---|
 | `backend/app/main.py` | FastAPI app, request/response models, REST + WebSocket endpoints |
 | `backend/app/brain/rag_engine.py` | `RAGEngine`: ingest public + private facts (skips TODO facts, deletes stale ones), visibility-filtered retrieve, grounding gate, sync + async generation, warmup |
+| `backend/app/brain/keyword.py` | BM25 keyword search used by `retrieve()` |
+| `backend/app/brain/eval_retrieval.py` | Retrieval eval over `data/eval_questions.json` |
+| `docs/blueprint/` | Original implementation sketch, reference only (not current) |
 | `data/persona.private.json` | Private L3 facts (gitignored) |
 | `data/persona.json` | L4 identity + seed L3 facts |
 | `data/chroma/` | ChromaDB persistent store (gitignored, rebuilt by ingestion) |

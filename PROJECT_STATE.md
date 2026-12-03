@@ -1,22 +1,26 @@
 # PROJECT_STATE — Digital Me
 
-_Last updated: 2026-12-02_
+_Last updated: 2026-12-03_
 
 ## Current phase
-**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2 and 2b done; Task 3 next.
+**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2 and 2b done; Task 3 in progress (hybrid retrieval and eval done, chunked ingestion left).
 
 ## Roadmap
 - [x] **P1.T1** Python venv + baseline deps, persona schema, `RAGEngine` (ChromaDB + Ollama)
 - [x] **P1.T1b** Project docs: `AGENTS.md`, `ARCHITECTURE.md`, `SETUP_GUIDE.md`, `LEARNING_LOG.md`, `PROJECT_STATE.md`
 - [x] **P1.T2** FastAPI app: `/health`, `POST /chat`, `WS /ws/chat`; latency profiling + prompt caching; grounding gate
 - [x] **P1.T2b** Real persona data with a public/private split, enforced in the retrieval query
-- [ ] **P1.T3** Hybrid (keyword + vector) retrieval; ingestion of longer documents (resume, project READMEs) with chunking; repeatable eval script built from the 17-question check
+- [ ] **P1.T3** (in progress)
+  - [x] Repeatable retrieval eval (34 cases)
+  - [x] Hybrid (keyword + vector) retrieval
+  - [ ] Ingestion of longer documents (resume, project READMEs) with chunking (300–500 characters with overlap)
+- [ ] **P1.T4** Input canonicalization and a canary check on replies (token in `.env`)
 - [ ] **Phase 2** Streaming STT (Faster-Whisper int8) + TTS (Kokoro-82M / F5-TTS)
 - [ ] **Phase 3** Colab T4 avatar renderer (MuseTalk 1.5) over an ngrok WebSocket
 - [ ] **Phase 4** Presentation vs Campaigning modes, guardrails, JWT auth, Next.js frontend
 
 ## Next action
-Start **P1.T3** with hybrid retrieval, since it fixes the one known retrieval miss ("Do you know React?"). The owner will share more personal details later: public facts go in `data/persona.json`, private ones in `data/persona.private.json`.
+Finish **P1.T3** with chunked document ingestion. Worth doing first: reuse the embedding model between queries (see Known issues). The owner will share more personal details later: public facts go in `data/persona.json`, private ones in `data/persona.private.json`.
 
 ## Environment
 - Machine: Intel i5-1235U, WSL2 with 3.8 GB of RAM, CPU only
@@ -31,7 +35,7 @@ Start **P1.T3** with hybrid retrieval, since it fixes the one known retrieval mi
 |---|---|---|
 | `8b4a113` | feat: add local RAG brain, persona schema, and project docs | ✅ |
 | `61e39c3` | feat: add FastAPI chat API with streaming and grounding gate | ✅ |
-| _staged_ | feat: add real persona facts with public/private visibility split | ❌ |
+| `9835d4b` | feat: add real persona facts with public/private visibility split | ❌ |
 
 ## Session log — 2026-12-02
 
@@ -59,13 +63,17 @@ Start **P1.T3** with hybrid retrieval, since it fixes the one known retrieval mi
 - Rechecked 5 answers after the reframe: all correct and in character, nothing invented, 3.6–6.1 s total each.
 
 ## Known issues
-- **Single-keyword questions miss:** "Do you know React?" scores 0.82, above the 0.7 cutoff. Fix: hybrid search (P1.T3).
+- **Overclaiming a near match (serious for a public twin):** "Do you know React Native?" is answered "I know React Native", which no fact says. Vector search alone admits the React.js fact (0.509), so this is the 3B model, not hybrid search. The retrieval eval can't catch it.
+- **"Tell me about yourself" retrieves nothing,** so the visitor gets the fallback reply.
+- **3 of 7 should-refuse questions still get facts** (salary 0.697, travel 0.649, work experience 0.647). The LLM answered "I don't know" to all three in one run.
+- **Retrieval is far over its 30 ms budget:** median 229–398 ms. Measured cause: embedding through the collection's default function takes 232 ms, against 42 ms with one reused ONNX model. Not fixed yet.
 - **Embellishment:** much reduced after the reframe, but the 3B model can still add details not in context (seen earlier: "JavaScript", "Rust"). Options: a post-check for words not in the context, more examples, or a larger model on the Colab GPU.
-- **`MAX_DISTANCE = 0.7` is provisional:** it holds on the 17 real questions, but true and false matches sit close together (about 0.64–0.71). Retune with the P1.T3 eval script.
+- **`MAX_DISTANCE = 0.7` is provisional:** true and false vector matches overlap (about 0.64–0.70), so it was left unchanged rather than tuned to the eval set.
 - **Slower than the budget:** TTFT 0.3–3.4 s against a 200 ms LLM share; decoding at 3.5–6 tokens/s is borderline for speech.
 
 ## Handoff notes
 - `data/persona.private.json` exists **only on this laptop**. Back it up separately; it isn't on GitHub.
+- Retrieval eval: `.venv/bin/python -m backend.app.brain.eval_retrieval -v` (exits 1 while any case fails)
 - Smoke test: `.venv/bin/python -m backend.app.brain.rag_engine "your question"`
 - API: `.venv/bin/uvicorn backend.app.main:app --port 8000` (see `SETUP_GUIDE.md` §2)
 - Commit style: conventional commits authored by the owner, with no AI attribution lines (`AGENTS.md` §3).
@@ -73,3 +81,23 @@ Start **P1.T3** with hybrid retrieval, since it fixes the one known retrieval mi
 ### 4. Persona file repair (end of session)
 - `data/persona.json` on disk had been overwritten by the old placeholder JSON with the raw resume pasted below it (invalid JSON; the API would fail to start). Restored the good version from the git index; the broken copy was saved outside the repo.
 - Owner's decision: **email public** (own fact `contact-email`, so "What is your email?" matches at 0.48), **phone private** (`contact-phone` in `persona.private.json`). Verified: the public API never returns the phone number; a public phone question gets the email fact instead.
+
+## Session log — 2026-12-03
+
+### Hybrid retrieval and eval (P1.T3, part 1)
+- Added `data/eval_questions.json` (34 cases, no private values) and `backend/app/brain/eval_retrieval.py`. The earlier 17 questions weren't saved, so this is a new set.
+- Added `backend/app/brain/keyword.py` (BM25, pure Python, no new dependency) and merged it with vector search in `retrieve()`.
+
+| Eval group | Vector only | Hybrid |
+|---|---|---|
+| Answerable | 17/20 | 19/20 |
+| Should refuse | 4/7 | 4/7 |
+| Privacy (public mode) | 4/4 | 4/4 |
+| Owner mode | 3/3 | 3/3 |
+
+- LLM spot check: one "Do you know React?" run invented "JSX" and "Redux"; a second run added nothing outside the persona facts. That question used to get the fallback reply, so it now reaches the model.
+- The API server was not re-run this session; `main.py` is unchanged.
+
+### Blueprint documents
+- The owner uploaded blueprint versions of the project docs, which overwrote the working ones. With the owner's approval they were moved aside and the working docs restored. The owner then had the duplicate copies removed; only `docs/blueprint/IMPLEMENTATION.md` is kept (reference only).
+- Added `README.md` (built vs planned) and ignored `*:Zone.Identifier` files.

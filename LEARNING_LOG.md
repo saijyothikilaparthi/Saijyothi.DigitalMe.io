@@ -13,7 +13,15 @@ A running reference for the concepts behind Digital Me. Newest entries go at the
 An embedding model turns text into a vector (all-MiniLM-L6-v2 → 384 numbers). Texts with similar meanings end up close together. We use Chroma's built-in ONNX version, which runs on CPU.
 
 ### Cosine distance
-`distance = 1 − cosine_similarity`. 0 means identical meaning, and higher means less related. We create the collection with `{"hnsw:space": "cosine"}` and drop results above **0.8** (`MAX_DISTANCE`). The threshold is a tuning knob: too low and you miss facts, too high and noise gets in.
+`distance = 1 − cosine_similarity`. 0 means identical meaning, and higher means less related. We create the collection with `{"hnsw:space": "cosine"}` and drop results above **0.7** (`MAX_DISTANCE`) unless keyword search matches them. The threshold is a tuning knob: too low and you miss facts, too high and noise gets in.
+
+### Hybrid search (2026-12-03)
+- **BM25** scores exact word overlap, weighting rare words more. It catches proper nouns ("React") that embeddings score poorly.
+- **Reciprocal rank fusion** merges two rankings by position (`1/(60+rank)`), so BM25 scores and cosine distances never need a common scale.
+- **Fusion ranks; it doesn't gate.** An RRF score says nothing about relevance, so each fact must still qualify by distance or keyword before ranking.
+- Keyword matching only adds facts. It can't remove vector false positives.
+- **Good retrieval doesn't stop overclaiming:** given a React.js fact, llama3.2:3b says it knows React Native.
+- Chroma's default embedding function was much slower per call than one reused `ONNXMiniLM_L6_V2` instance (232 ms vs 42 ms).
 
 ### HNSW
 ChromaDB indexes vectors with HNSW (Hierarchical Navigable Small World graphs): approximate nearest-neighbour search that runs in roughly log(n) time rather than comparing against every vector.

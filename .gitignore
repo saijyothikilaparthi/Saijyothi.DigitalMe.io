@@ -4,3 +4,4 @@ __pycache__/
 .env
 data/chroma/
 data/persona.private.json
+*:Zone.Identifier

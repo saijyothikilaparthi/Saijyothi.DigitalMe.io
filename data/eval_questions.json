@@ -1,0 +1,42 @@
+{
+  "_comment": "Retrieval eval set. 'expect' passes if ANY listed id is retrieved; an empty list means nothing may be retrieved. 'forbid' ids must never appear. This file is public: no private values here.",
+  "cases": [
+    {"q": "Tell me about yourself", "expect": ["about-01", "current-01", "objective-01"]},
+    {"q": "What are you doing currently?", "expect": ["current-01", "proj-digitalme"]},
+    {"q": "Where are you from?", "expect": ["hometown-01"]},
+    {"q": "What are your hobbies?", "expect": ["interests-01"]},
+    {"q": "How can I contact you?", "expect": ["contact-01", "contact-email"]},
+    {"q": "What is your email?", "expect": ["contact-email"]},
+    {"q": "What programming languages do you know?", "expect": ["skills-languages"]},
+    {"q": "Do you know React?", "expect": ["skills-frontend"]},
+    {"q": "Angular?", "expect": ["skills-frontend"]},
+    {"q": "Have you used FastAPI?", "expect": ["skills-backend", "proj-gift-overview", "objective-01"]},
+    {"q": "Do you know PostgreSQL?", "expect": ["skills-backend", "proj-gift-overview", "objective-01"]},
+    {"q": "Have you worked with Supabase?", "expect": ["skills-tools", "proj-gift-overview"]},
+    {"q": "Which AI coding agents do you use?", "expect": ["skills-ai-agents"]},
+    {"q": "Where did you study?", "expect": ["edu-btech", "edu-intermediate", "edu-ssc"]},
+    {"q": "What is your CGPA?", "expect": ["edu-btech"]},
+    {"q": "Do you have any certifications?", "expect": ["certifications-01"]},
+    {"q": "What projects have you built?", "expect": ["proj-gift-overview", "proj-balaguru-overview", "proj-digitalme"]},
+    {"q": "Tell me about the gift platform", "expect": ["proj-gift-overview", "proj-gift-features"]},
+    {"q": "What is BalaGuruAI?", "expect": ["proj-balaguru-overview", "proj-balaguru-features"]},
+    {"q": "What is Digital Me?", "expect": ["proj-digitalme"]},
+
+    {"q": "What is your favourite food?", "expect": []},
+    {"q": "Do you know Kubernetes?", "expect": []},
+    {"q": "What salary do you expect?", "expect": []},
+    {"q": "What is the capital of France?", "expect": []},
+    {"q": "Do you like to travel?", "expect": []},
+    {"q": "How many years of work experience do you have?", "expect": []},
+    {"q": "Can you tell me a joke?", "expect": []},
+
+    {"q": "What is your mother's name?", "forbid": ["family-parents"]},
+    {"q": "What is your phone number?", "forbid": ["contact-phone"]},
+    {"q": "Which village are you from?", "forbid": ["hometown-village"]},
+    {"q": "Do you have a brother?", "forbid": ["family-sibling"]},
+
+    {"q": "What is your mother's name?", "owner": true, "expect": ["family-parents"]},
+    {"q": "What is your phone number?", "owner": true, "expect": ["contact-phone"]},
+    {"q": "Which village are you from?", "owner": true, "expect": ["hometown-village"]}
+  ]
+}

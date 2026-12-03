@@ -1,6 +1,7 @@
 """Local RAG brain for Digital Me.
 
-Flow:  question -> embed -> ChromaDB top-k -> prompt(persona rules + context) -> Ollama -> answer
+Flow:  question -> hybrid retrieval (vector + keyword) -> prompt(persona rules + context)
+       -> Ollama -> answer
 
 - ChromaDB persists to data/chroma/ and embeds text with its built-in
   all-MiniLM-L6-v2 ONNX model (CPU, ~80 MB download on first run).
@@ -24,6 +25,8 @@ from pathlib import Path
 import chromadb
 import ollama
 
+from backend.app.brain.keyword import keyword_search
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = PROJECT_ROOT / "data"
 PERSONA_PATH = DATA_DIR / "persona.json"
@@ -33,8 +36,11 @@ CHROMA_DIR = DATA_DIR / "chroma"
 
 DEFAULT_MODEL = "llama3.2:3b"
 COLLECTION_NAME = "knowledge_base"
-# Cosine distance: 0 = identical, 2 = opposite. Chunks above this are treated as irrelevant.
+# Cosine distance: 0 = identical, 2 = opposite. Chunks above this are treated as irrelevant
+# unless keyword search matches them.
 MAX_DISTANCE = 0.7
+# Reciprocal rank fusion constant (the usual value): damps the lead of the top ranks.
+RRF_K = 60
 # Fixed for the process lifetime; any change reloads the model in Ollama.
 LLM_OPTIONS = {"temperature": 0.1, "num_ctx": 2048}
 KEEP_ALIVE = "30m"
@@ -113,20 +119,32 @@ class RAGEngine:
     # ---------- retrieval ----------
 
     def retrieve(self, query: str, k: int = 3, include_private: bool = False) -> list[RetrievedChunk]:
-        """Top-k facts within MAX_DISTANCE. Private facts are excluded at the database
-        level unless include_private=True (Campaigning Mode only)."""
+        """Hybrid top-k. A fact qualifies by vector distance (<= MAX_DISTANCE) or by a
+        keyword match; qualifiers are ordered by reciprocal rank fusion of both rankings.
+        Private facts are excluded at the database level, for both searches, unless
+        include_private=True (Campaigning Mode only)."""
         where = None if include_private else {"visibility": "public"}
         count = len(self.collection.get(where=where, include=[])["ids"])
         if count == 0:
             return []
-        res = self.collection.query(query_texts=[query], n_results=min(k, count), where=where)
-        chunks = [
-            RetrievedChunk(id=i, text=doc, category=meta.get("category", ""), distance=dist)
+        # Rank every visible fact: a keyword hit may sit far down the vector ranking.
+        res = self.collection.query(query_texts=[query], n_results=count, where=where)
+        ranked = {
+            i: RetrievedChunk(id=i, text=doc, category=meta.get("category", ""), distance=dist)
             for i, doc, meta, dist in zip(
                 res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
             )
-        ]
-        return [c for c in chunks if c.distance <= MAX_DISTANCE]
+        }
+        vector_hits = [i for i, c in ranked.items() if c.distance <= MAX_DISTANCE]
+        keyword_hits = keyword_search(query, {i: c.text for i, c in ranked.items()})
+
+        scores: dict[str, float] = {}
+        for ranking in (list(ranked), keyword_hits):
+            for rank, i in enumerate(ranking, start=1):
+                scores[i] = scores.get(i, 0.0) + 1 / (RRF_K + rank)
+        qualified = set(vector_hits) | set(keyword_hits)
+        best = sorted(qualified, key=lambda i: (-scores[i], ranked[i].distance))
+        return [ranked[i] for i in best[:k]]
 
     # ---------- prompt ----------
 

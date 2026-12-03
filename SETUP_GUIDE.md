@@ -27,7 +27,13 @@ uv pip install --python .venv/bin/python -r requirements.txt
 - Expected output: the number of facts ingested, the retrieved facts with their distances, a streamed answer, and timings.
 - To rebuild the vector store from scratch: `rm -rf data/chroma` and run the smoke test again.
 
-### 1.4 Edit your persona
+### 1.4 Retrieval eval
+```bash
+.venv/bin/python -m backend.app.brain.eval_retrieval -v
+```
+Checks which facts each question in `data/eval_questions.json` retrieves, without calling the LLM. It exits 1 if any case fails. Run it after editing facts or retrieval code.
+
+### 1.5 Edit your persona
 - **Public facts** go in `data/persona.json`. This file is committed to the public repo, so only put things here that anyone may read.
 - **Private facts** (family, exact address, anything personal) go in `data/persona.private.json`. It's gitignored, so it isn't in a fresh clone and you need to recreate it on a new machine. Format:
   ```json
