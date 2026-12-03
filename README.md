@@ -1,0 +1,42 @@
+# Digital Me
+
+A personal digital twin that answers questions about my skills and projects. The goal is a
+real-time avatar that speaks in my cloned voice, built on open-source models with no paid APIs.
+
+**Status: early development.** The local text brain works. Voice, avatar and web UI are not built yet.
+
+## Built
+- Retrieval-augmented answers with a local LLM (Ollama `llama3.2:3b`) and ChromaDB
+- Hybrid retrieval: vector search plus BM25 keyword search
+- Public/private fact split, filtered inside the database query
+- A fixed reply, without calling the LLM, when nothing relevant is found
+- FastAPI server: `GET /health`, `POST /chat`, `WS /ws/chat` (token streaming)
+
+## Planned
+- Streaming speech-to-text (Faster-Whisper) and text-to-speech (Kokoro-82M / F5-TTS)
+- Lip-synced avatar (MuseTalk 1.5) on a Google Colab T4 GPU over an ngrok tunnel
+- Next.js frontend with a public Presentation Mode and an authenticated Campaigning Mode
+- Prompt-injection guardrails and rate limiting
+
+## Known limitations
+- The model can overstate skills that are close to a listed one, or add details.
+- On a laptop CPU, responses are well short of the 630 ms real-time target.
+
+## Quick start
+Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
+
+```bash
+git clone https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io.git
+cd Saijyothi.DigitalMe.io
+ollama pull llama3.2:3b
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/uvicorn backend.app.main:app --port 8000
+```
+
+## Documentation
+- [SETUP_GUIDE.md](SETUP_GUIDE.md): setup, persona editing, troubleshooting
+- [ARCHITECTURE.md](ARCHITECTURE.md): design and measured latency
+- [PROJECT_STATE.md](PROJECT_STATE.md): roadmap and known issues
+- [LEARNING_LOG.md](LEARNING_LOG.md): concepts and lessons
+- [AGENTS.md](AGENTS.md): rules for AI coding agents
