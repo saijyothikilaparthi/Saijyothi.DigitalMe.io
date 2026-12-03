@@ -3,7 +3,7 @@
 _Last updated: 2026-12-03_
 
 ## Current phase
-**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2 and 2b done; Task 3 in progress (hybrid retrieval and eval done, chunked ingestion left).
+**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2 and 2b done; Task 3 in progress: only chunked ingestion of long documents is left. P1.T4 not started.
 
 ## Roadmap
 - [x] **P1.T1** Python venv + baseline deps, persona schema, `RAGEngine` (ChromaDB + Ollama)
@@ -11,8 +11,11 @@ _Last updated: 2026-12-03_
 - [x] **P1.T2** FastAPI app: `/health`, `POST /chat`, `WS /ws/chat`; latency profiling + prompt caching; grounding gate
 - [x] **P1.T2b** Real persona data with a public/private split, enforced in the retrieval query
 - [ ] **P1.T3** (in progress)
-  - [x] Repeatable retrieval eval (34 cases)
+  - [x] Repeatable retrieval eval (now 53 cases)
   - [x] Hybrid (keyword + vector) retrieval
+  - [x] Reuse one embedding model between queries
+  - [x] Check against claiming unlisted skills; answer introductions
+  - [x] Project links returned beside answers
   - [ ] Ingestion of longer documents (resume, project READMEs) with chunking (300–500 characters with overlap)
 - [ ] **P1.T4** Input canonicalization and a canary check on replies (token in `.env`)
 - [ ] **Phase 2** Streaming STT (Faster-Whisper int8) + TTS (Kokoro-82M / F5-TTS)
@@ -20,14 +23,22 @@ _Last updated: 2026-12-03_
 - [ ] **Phase 4** Presentation vs Campaigning modes, guardrails, JWT auth, Next.js frontend
 
 ## Next action
-Finish **P1.T3** with chunked document ingestion. The owner will share more personal details later: public facts go in `data/persona.json`, private ones in `data/persona.private.json`.
+Start **P1.T4** (input canonicalization and a canary check): it needs nothing from the owner. Then look into reply speed before Phase 2. Chunked ingestion (rest of P1.T3) waits for documents such as a resume; short READMEs have been curated into facts by hand so far.
+
+## Today's progress (2026-12-03)
+- Hybrid retrieval and a repeatable eval; median retrieval cut from 345 ms to 83 ms by reusing the embedding model.
+- The twin no longer claims unlisted skills for "Do you know X?" style questions, and it introduces itself.
+- Added Opulence (client project): repo and live-site links, facts from its README, and corrected deployment and login details.
+- Added the owner's strengths, goals, languages and interests. **32 public + 4 private facts.**
+- Added `README.md`. Everything up to `7e7b672` is pushed.
+- Latest eval: **51/53** (answerable 36/36, refusal 8/10, privacy 4/4, owner 3/3).
 
 ## Environment
 - Machine: Intel i5-1235U, WSL2 with 3.8 GB of RAM, CPU only
 - Python 3.12.3, venv at `.venv/` (uv); pinned deps in `requirements.txt`
 - Ollama at `localhost:11434`, model `llama3.2:3b`, options fixed in `LLM_OPTIONS` (temp 0.1, num_ctx 2048), `keep_alive` 30m
 - ChromaDB at `data/chroma/` (gitignored), collection `knowledge_base`, cosine distance, `MAX_DISTANCE = 0.7`
-- Embeddings: Chroma default all-MiniLM-L6-v2 (ONNX, CPU), cached in `~/.cache/chroma/`
+- Embeddings: all-MiniLM-L6-v2 (ONNX, CPU), one instance held by `RAGEngine`, cached in `~/.cache/chroma/`
 - Entire.io CLI is installed but deliberately **not enabled** in this repo (owner's decision, 2026-12-02)
 
 ## Commits
@@ -40,6 +51,7 @@ Finish **P1.T3** with chunked document ingestion. The owner will share more pers
 | `ac149bd` | docs: add README and keep the implementation sketch | ✅ |
 | `378a4ea` | perf: reuse the embedding model between queries | ✅ |
 | `cf2ad1d` | feat: add project links and stop claiming unlisted skills | ✅ |
+| `7e7b672` | feat: add more facts about me and Opulence | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -68,11 +80,15 @@ Finish **P1.T3** with chunked document ingestion. The owner will share more pers
 
 ## Known issues
 - **Overclaiming is only blocked for fixed phrasings** ("Do you know X?", "Have you used X?"). "Tell me about your React Native experience" still reaches the model; it answered honestly in one run.
-- **3 of 11 should-refuse questions still get facts** (salary 0.697, travel 0.649, work experience 0.647). The LLM answered "I don't know" to all three in one run.
-- **Retrieval is still over its 30 ms budget:** median 80–83 ms (was 345 ms before the embedding model was reused).
+- **2 of 10 should-refuse questions still get facts** (salary, work experience).
+- **Retrieval is still over its 30 ms budget:** medians of 71–225 ms across today's later eval runs (was 345 ms).
+- **Replies are slow:** recent single runs had TTFT of 10–11.6 s and totals of 14–30 s, far above the earlier 0.3–3.4 s TTFT. Cause not investigated.
+- **The API server was last run before the later fact changes.**
+- **BalaGuruAI:** not confirmed whether `multilingual-reading-writing-tutor` is this project; no links added for it or for Digital Me.
+- **Opulence live site took 85 s to load** on first request (probably Render's free plan waking).
 - **Embellishment:** much reduced after the reframe, but the 3B model can still add details not in context (seen earlier: "JavaScript", "Rust"). Options: a post-check for words not in the context, more examples, or a larger model on the Colab GPU.
 - **`MAX_DISTANCE = 0.7` is provisional:** true and false vector matches overlap (about 0.64–0.70), so it was left unchanged rather than tuned to the eval set.
-- **Slower than the budget:** TTFT 0.3–3.4 s against a 200 ms LLM share; decoding at 3.5–6 tokens/s is borderline for speech.
+- **Decoding speed:** 3.5–6 tokens/s is borderline for speech.
 
 ## Handoff notes
 - `data/persona.private.json` exists **only on this laptop**. Back it up separately; it isn't on GitHub.
