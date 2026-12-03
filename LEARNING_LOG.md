@@ -88,7 +88,10 @@ Takeaways:
 - Only the mouth region is regenerated, so identity, background, and head pose come from the reference video.
 - **LivePortrait** is the alternative: keypoint-driven animation of a still portrait.
 
-## 6. Security guardrails 📖 (Phase 4)
+## 6. Security guardrails (input cleaning and canary ✅, the rest 📖 Phase 4)
+- **Streaming breaks naive output filters:** a secret can arrive split across tokens. Hold back only the tail that could be its beginning, so normal text is not delayed.
+- **Delimiters can be forged:** a visitor can type `</context>`, so strip the tags from input. Strip invisible characters first, and repeat tag removal until nothing changes.
+- **Canaries are narrow:** they detect exact copying, not paraphrase. The real protection for private data is never putting it in the prompt.
 - **Prompt injection:** a user (direct) or a retrieved document (indirect) tries to override instructions. Defenses are layered: input classification (NeMo Guardrails), context delimiting, output checks.
 - **Canary tokens:** a random secret string placed in the system prompt. If it ever shows up in an output, the prompt has leaked, so block the response and log it.
 - **Rate limiting:** per-IP token buckets on the public endpoints.

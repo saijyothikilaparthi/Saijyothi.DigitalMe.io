@@ -33,7 +33,13 @@ uv pip install --python .venv/bin/python -r requirements.txt
 ```
 Checks which facts each question in `data/eval_questions.json` retrieves, without calling the LLM. It exits 1 if any case fails. Run it after editing facts or retrieval code.
 
-### 1.5 Edit your persona
+### 1.5 Unit tests
+```bash
+.venv/bin/python -m unittest discover -s backend/tests -t .
+```
+The leak-detection marker is random on each start; nothing to configure. To fix it, export `CANARY_TOKEN` (a `.env` file is not read automatically).
+
+### 1.6 Edit your persona
 - **Public facts** go in `data/persona.json`. This file is committed to the public repo, so only put things here that anyone may read.
 - **Private facts** (family, exact address, anything personal) go in `data/persona.private.json`. It's gitignored, so it isn't in a fresh clone and you need to recreate it on a new machine. Format:
   ```json

@@ -12,13 +12,14 @@ real-time avatar that speaks in my cloned voice, built on open-source models wit
 - A fixed reply, without calling the LLM, when nothing relevant is found
 - A code check against claiming unlisted skills (common phrasings only)
 - Project links returned beside answers, taken from the facts and not from the model
+- Input cleaning and a check that blocks replies leaking the hidden instructions' marker
 - FastAPI server: `GET /health`, `POST /chat`, `WS /ws/chat` (token streaming)
 
 ## Planned
 - Streaming speech-to-text (Faster-Whisper) and text-to-speech (Kokoro-82M / F5-TTS)
 - Lip-synced avatar (MuseTalk 1.5) on a Google Colab T4 GPU over an ngrok tunnel
 - Next.js frontend with a public Presentation Mode and an authenticated Campaigning Mode
-- Prompt-injection guardrails and rate limiting
+- Stronger prompt-injection guardrails and rate limiting
 
 ## Known limitations
 - The model can overstate skills that are close to a listed one, or add details.

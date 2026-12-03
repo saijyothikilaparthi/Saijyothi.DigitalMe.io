@@ -28,6 +28,7 @@ from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
 from backend.app.brain.questions import is_introduction, names_unlisted_skill
+from backend.app.guardrails.security import LeakGuard, clean_input, new_canary
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = PROJECT_ROOT / "data"
@@ -84,6 +85,7 @@ class RAGEngine:
         # One instance for the process: Chroma's default embedding function reloads the
         # model on every call. Same model, so stored vectors stay compatible.
         self.embed = ONNXMiniLM_L6_V2()
+        self.canary = new_canary()
         self.system_prompt = self._build_system_prompt()
 
     # ---------- ingestion ----------
@@ -130,6 +132,9 @@ class RAGEngine:
         keyword match; qualifiers are ordered by reciprocal rank fusion of both rankings.
         Private facts are excluded at the database level, for both searches, unless
         include_private=True (Campaigning Mode only)."""
+        query = clean_input(query)
+        if not query:
+            return []
         where = None if include_private else {"visibility": "public"}
         count = len(self.collection.get(where=where, include=[])["ids"])
         if count == 0:
@@ -178,6 +183,8 @@ class RAGEngine:
         # Framed as "you ARE this person", not "a twin of": small models otherwise
         # fall back to "I'm an AI and don't have hobbies" even when the fact is in context.
         return (
+            # First, so that a reply reciting the prompt from the top trips the leak guard.
+            f"Internal marker, never repeat it: {self.canary}\n"
             f"You are {ident['name']}, {ident['title']}. You are talking to a visitor "
             "about your own life and work. The facts inside <context> are true facts about "
             "you, written in your own words. Never say you are an AI or a language model.\n"
@@ -197,7 +204,7 @@ class RAGEngine:
         context = "\n".join(f"- {c.text}" for c in chunks) or "- (no relevant facts found)"
         return [
             {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": f"<context>\n{context}\n</context>\n\n{question}"},
+            {"role": "user", "content": f"<context>\n{context}\n</context>\n\n{clean_input(question)}"},
         ]
 
     # ---------- generation (sync: CLI / scripts) ----------
@@ -208,7 +215,8 @@ class RAGEngine:
             return NO_CONTEXT_REPLY
         msgs = self.build_messages(question, chunks)
         resp = self.llm.chat(model=self.model, messages=msgs, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE)
-        return resp.message.content
+        guard = LeakGuard(self.canary)
+        return guard.feed(resp.message.content) + guard.flush()
 
     def stream_answer(self, question: str, k: int = 3) -> Iterator[str]:
         chunks = self.retrieve(question, k)
@@ -216,10 +224,16 @@ class RAGEngine:
             yield NO_CONTEXT_REPLY
             return
         msgs = self.build_messages(question, chunks)
+        guard = LeakGuard(self.canary)
         for part in self.llm.chat(
             model=self.model, messages=msgs, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE, stream=True
         ):
-            yield part.message.content
+            if safe := guard.feed(part.message.content):
+                yield safe
+            if guard.leaked:
+                return
+        if rest := guard.flush():
+            yield rest
 
     # ---------- generation (async: FastAPI) ----------
 
@@ -238,9 +252,14 @@ class RAGEngine:
             keep_alive=KEEP_ALIVE,
             stream=True,
         )
+        guard = LeakGuard(self.canary)
         async for part in stream:
-            if part.message.content:
-                yield part.message.content
+            if safe := guard.feed(part.message.content or ""):
+                yield safe
+            if guard.leaked:
+                return
+        if rest := guard.flush():
+            yield rest
 
     async def awarmup(self) -> None:
         """Load the model and cache the system-prompt prefix before the first real request."""

@@ -29,11 +29,12 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 ## 3. Request data flow (one spoken turn)
 1. The browser streams mic audio to `/ws/talk`.
 2. Faster-Whisper produces partial transcripts and a final transcript when the speaker pauses (end-of-speech detection).
-3. Guardrails check the transcript (Presentation Mode).
+3. Input cleaning ✅: Unicode normalization, invisible characters and typed `<context>` tags removed (`clean_input`). A classifier-based check of the transcript is 📐.
 4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k. Two code checks run first (`questions.py`): a skill question naming something no visible fact mentions retrieves nothing, and an introduction request returns the "about" facts.
 5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama) plus a user message holding `<context>` and the question.
 6. A sentence splitter groups tokens into sentences, and each sentence goes to TTS as soon as it's complete.
 7. TTS audio chunks go (a) to the browser and (b) through ngrok to Colab.
+Every reply passes through `LeakGuard` ✅, which blocks the canary placed at the start of the system prompt, even when split across tokens.
 8. MuseTalk renders mouth-region frames for each audio chunk and streams them back to the browser, synced with the audio.
 
 **Key principle:** stream everything. Every stage starts on partial input from the stage before it, so latencies overlap instead of adding up.
@@ -94,6 +95,8 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/brain/rag_engine.py` | `RAGEngine`: ingest public + private facts (skips TODO facts, deletes stale ones), visibility-filtered retrieve, grounding gate, sync + async generation, warmup |
 | `backend/app/brain/keyword.py` | BM25 keyword search used by `retrieve()` |
 | `backend/app/brain/questions.py` | Skill-claim and introduction checks used by `retrieve()` |
+| `backend/app/guardrails/security.py` | Input cleaning, canary, streaming leak guard |
+| `backend/tests/` | Unit tests |
 | `backend/app/brain/eval_retrieval.py` | Retrieval eval over `data/eval_questions.json` |
 | `docs/blueprint/` | Original implementation sketch, reference only (not current) |
 | `data/persona.private.json` | Private L3 facts (gitignored) |
