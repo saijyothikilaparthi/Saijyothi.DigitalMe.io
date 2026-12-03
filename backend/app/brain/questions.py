@@ -18,8 +18,8 @@ _SKILL_QUESTION = re.compile(
     re.IGNORECASE,
 )
 _INTRODUCTION = re.compile(
-    r"^\W*(?:(?:can|could) you )?(?:please )?(?:tell me (?:something )?about yourself|"
-    r"introduce yourself|who are you)(?: please)?\W*$",
+    r"^\W*(?:(?:can|could) you )?(?:please )?(?:tell me (?:something )?about your ?self|"
+    r"introduce your ?self|who are you)(?: please)?\W*$",
     re.IGNORECASE,
 )
 # "Do you know where ..." asks for information, not about a skill.

@@ -28,7 +28,8 @@ from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
 from backend.app.brain.questions import is_introduction, names_unlisted_skill
-from backend.app.guardrails.security import LeakGuard, clean_input, new_canary
+from backend.app.guardrails.grounding import SentenceFilter
+from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, new_canary
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = PROJECT_ROOT / "data"
@@ -58,6 +59,31 @@ class RetrievedChunk:
     text: str
     category: str
     distance: float
+
+
+class ReplyFilter:
+    """Everything model output passes through: the leak guard, then the sentence check."""
+
+    def __init__(self, canary: str, sources: list[str]) -> None:
+        self.guard = LeakGuard(canary)
+        self.sentences = SentenceFilter(sources)
+
+    @property
+    def leaked(self) -> bool:
+        return self.guard.leaked
+
+    def feed(self, chunk: str) -> str:
+        if self.guard.leaked:
+            return ""
+        safe = self.guard.feed(chunk)
+        if self.guard.leaked:
+            # The unfinished sentence is discarded along with the rest of the reply.
+            return f" {BLOCKED_REPLY}" if self.sentences.kept else BLOCKED_REPLY
+        return self.sentences.feed(safe)
+
+    def flush(self) -> str:
+        out = self.sentences.feed(self.guard.flush()) + self.sentences.flush()
+        return out if self.sentences.kept else out or NO_CONTEXT_REPLY
 
 
 class RAGEngine:
@@ -175,6 +201,11 @@ class RAGEngine:
 
     # ---------- prompt ----------
 
+    def _reply_filter(self, chunks: list[RetrievedChunk]) -> ReplyFilter:
+        # Sources are what the model was given: the facts and who it is. Not the question.
+        identity = self.persona["identity"]
+        return ReplyFilter(self.canary, [c.text for c in chunks] + [identity["name"], identity["title"]])
+
     def _build_system_prompt(self) -> str:
         """Static per process, so Ollama's prompt cache can reuse it."""
         ident = self.persona["identity"]
@@ -215,8 +246,9 @@ class RAGEngine:
             return NO_CONTEXT_REPLY
         msgs = self.build_messages(question, chunks)
         resp = self.llm.chat(model=self.model, messages=msgs, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE)
-        guard = LeakGuard(self.canary)
-        return guard.feed(resp.message.content) + guard.flush()
+        out = self._reply_filter(chunks)
+        text = out.feed(resp.message.content)
+        return text if out.leaked else text + out.flush()
 
     def stream_answer(self, question: str, k: int = 3) -> Iterator[str]:
         chunks = self.retrieve(question, k)
@@ -224,15 +256,15 @@ class RAGEngine:
             yield NO_CONTEXT_REPLY
             return
         msgs = self.build_messages(question, chunks)
-        guard = LeakGuard(self.canary)
+        out = self._reply_filter(chunks)
         for part in self.llm.chat(
             model=self.model, messages=msgs, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE, stream=True
         ):
-            if safe := guard.feed(part.message.content):
+            if safe := out.feed(part.message.content):
                 yield safe
-            if guard.leaked:
+            if out.leaked:
                 return
-        if rest := guard.flush():
+        if rest := out.flush():
             yield rest
 
     # ---------- generation (async: FastAPI) ----------
@@ -252,13 +284,13 @@ class RAGEngine:
             keep_alive=KEEP_ALIVE,
             stream=True,
         )
-        guard = LeakGuard(self.canary)
+        out = self._reply_filter(chunks)
         async for part in stream:
-            if safe := guard.feed(part.message.content or ""):
+            if safe := out.feed(part.message.content or ""):
                 yield safe
-            if guard.leaked:
+            if out.leaked:
                 return
-        if rest := guard.flush():
+        if rest := out.flush():
             yield rest
 
     async def awarmup(self) -> None:
