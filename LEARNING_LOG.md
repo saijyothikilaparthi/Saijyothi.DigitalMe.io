@@ -21,6 +21,11 @@ ChromaDB indexes vectors with HNSW (Hierarchical Navigable Small World graphs): 
 ### Idempotent ingestion
 `collection.upsert(ids=...)` keyed by a stable fact id means rerunning ingestion updates facts instead of duplicating them.
 
+### Real persona data (2026-12-02)
+- **Privacy belongs in the query, not the prompt.** Private facts are filtered with a Chroma `where` clause, so they never enter the prompt in public mode. Test: "What is your mother's name?" finds nothing publicly but finds `family-parents` with `include_private=True`.
+- **Retrieval eval on 17 questions with real facts:** 14 correct first time. Two misses came from fact wording and were fixed by rephrasing facts in question-like language (contact went from no match to 0.64). One miss remains: **"Do you know React?" → 0.82.** Short proper-noun queries embed poorly with MiniLM. The fix is **hybrid search** (BM25/keyword plus vectors), planned for Task 3.
+- **Persona framing matters for small models.** "You are the digital twin of X" made llama3.2:3b answer "I don't have personal experiences like drawing… I'm designed to process text", even with the drawing fact in context. Changing it to "You are X… the facts are true facts about you… never say you are an AI", plus one example Q&A, fixed this and also stopped it dropping items from lists (it went from naming 1 of 4 AI tools to all 4).
+
 ### Grounding gate and distance threshold (2026-12-02, Task 2)
 - **Small models don't reliably obey "say you don't know".** With no facts in context, llama3.2:3b invented a university twice (with two different names). The prompt rule alone wasn't enough, so the fix is in **code**: if retrieval returns nothing, skip the LLM and return a fixed reply (`NO_CONTEXT_REPLY`). Rule of thumb: **enforce in code anything that must be guaranteed; use prompts for style.**
 - **Choosing the cutoff:** on the test facts, the true matches scored 0.32 / 0.64 / 0.68 and the false match ("Where did you study?" → skills fact) scored 0.74. 0.8 let the false match through, which led to an invented answer, and 0.6 dropped real matches. **0.7** is provisional. Retune it with a small labelled question set once real facts exist (Task 3).

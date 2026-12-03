@@ -52,8 +52,16 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 |---|---|---|---|---|
 | L1 Working | Current conversation turns | In-process buffer (last N turns) | One session | 📐 |
 | L2 Episodic | Summaries of past sessions, reflections, goals | ChromaDB collection `episodic` (Campaigning only) | Persistent | 📐 |
-| L3 Semantic | Facts: skills, projects, resume, docs | ChromaDB collection `knowledge_base`, tagged `public`/`private` | Persistent | ✅ (persona facts only) |
+| L3 Semantic | Facts: skills, projects, resume, docs | ChromaDB collection `knowledge_base`, each fact tagged `visibility: public/private` | Persistent | ✅ (persona facts: 21 public + 4 private) |
 | L4 Identity | Who the twin is, voice and tone rules | `data/persona.json` → system prompt | Versioned in git | ✅ |
+
+### Public vs private facts ✅
+| File | In git? | Visibility | Contents |
+|---|---|---|---|
+| `data/persona.json` | Yes (public repo) | `public` | Resume, skills, education, projects, interests, district-level hometown |
+| `data/persona.private.json` | **No** (gitignored) | `private` (forced at load) | Village, family, phone number |
+
+`retrieve()` filters with `where={"visibility": "public"}` **inside the Chroma query** unless `include_private=True`. Private facts never reach the LLM prompt in Presentation Mode, so no prompt trick can leak them. All current API endpoints are public-only; `include_private=True` will be wired up only behind the `Role_Twin_Owner` JWT (Phase 4).
 
 The prompt is assembled as: L4 rules + L3 retrieved facts (+ L2 episodes in Campaigning Mode) + L1 recent turns + the user's question.
 
@@ -83,6 +91,7 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | Path | Purpose |
 |---|---|
 | `backend/app/main.py` | FastAPI app, request/response models, REST + WebSocket endpoints |
-| `backend/app/brain/rag_engine.py` | `RAGEngine`: ingest (skips TODO facts, deletes stale ones), retrieve, grounding gate, sync + async generation, warmup |
+| `backend/app/brain/rag_engine.py` | `RAGEngine`: ingest public + private facts (skips TODO facts, deletes stale ones), visibility-filtered retrieve, grounding gate, sync + async generation, warmup |
+| `data/persona.private.json` | Private L3 facts (gitignored) |
 | `data/persona.json` | L4 identity + seed L3 facts |
 | `data/chroma/` | ChromaDB persistent store (gitignored, rebuilt by ingestion) |

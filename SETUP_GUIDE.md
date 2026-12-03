@@ -28,7 +28,13 @@ uv pip install --python .venv/bin/python -r requirements.txt
 - To rebuild the vector store from scratch: `rm -rf data/chroma` and run the smoke test again.
 
 ### 1.4 Edit your persona
-Replace every `TODO` in `data/persona.json`, then rerun the smoke test (ingestion updates existing facts by id, so it's safe to run repeatedly).
+- **Public facts** go in `data/persona.json`. This file is committed to the public repo, so only put things here that anyone may read.
+- **Private facts** (family, exact address, anything personal) go in `data/persona.private.json`. It's gitignored, so it isn't in a fresh clone and you need to recreate it on a new machine. Format:
+  ```json
+  {"core_facts": [{"id": "family-parents", "category": "family", "text": "My mother's name is ..."}]}
+  ```
+- **Writing facts that retrieve well:** one topic per fact, first person, and use the words people actually ask with ("You can contact me on LinkedIn at…" matches "How can I contact you?" better than "My LinkedIn is…").
+- Rerun the smoke test or restart the API after editing. Ingestion updates facts by id and removes deleted ones, so it's safe to run repeatedly.
 
 ## 2. API server ✅ (verified 2026-12-02)
 ```bash
