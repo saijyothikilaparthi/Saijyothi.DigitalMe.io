@@ -39,6 +39,7 @@ Finish **P1.T3** with chunked document ingestion. The owner will share more pers
 | `3eee30e` | feat: add hybrid retrieval and a retrieval eval | ✅ |
 | `ac149bd` | docs: add README and keep the implementation sketch | ✅ |
 | `378a4ea` | perf: reuse the embedding model between queries | ✅ |
+| `cf2ad1d` | feat: add project links and stop claiming unlisted skills | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -121,3 +122,13 @@ Finish **P1.T3** with chunked document ingestion. The owner will share more pers
 - Corrected facts to match what the owner confirmed: Opulence is deployed on Render and has an admin login using JWT sessions; the tools list now names Render in place of Zoho Catalyst (not used yet).
 - Added the live site link. Still missing: links for BalaGuruAI and Digital Me.
 - Eval: 43/46 (answerable 27/27, refusal 9/12, privacy 4/4, owner 3/3).
+
+### Facts from project READMEs
+- Added three Opulence facts curated from its README (services, admin console, tech). Contact details, setup commands and admin addresses were left out. 28 facts in total.
+- Eval: 46/49 (answerable 30/30, refusal 9/12, privacy 4/4, owner 3/3). Three LLM answers were grounded but took 14–30 s each in total (single run, includes a cold start on the first).
+- `multilingual-reading-writing-tutor`: README holds only its title and the Render address returns `x-render-routing: no-server`, so nothing was added. To confirm whether it is BalaGuruAI.
+
+### Personal facts from the owner
+- Added strengths, personality, career and personal goals, spoken languages and interests as public facts (36 facts in total).
+- Eval: 51/53 (answerable 36/36, refusal 8/10, privacy 4/4, owner 3/3). "Do you like to travel?" and "What is your favourite food?" are now answerable cases.
+- `proj-gift-overview` is at distance 0.703 for "Tell me about Opulence", just over the cutoff; the case now also accepts the other Opulence overview facts.
