@@ -11,7 +11,7 @@ _Last updated: 2026-12-03_
 - [x] **P1.T2** FastAPI app: `/health`, `POST /chat`, `WS /ws/chat`; latency profiling + prompt caching; grounding gate
 - [x] **P1.T2b** Real persona data with a public/private split, enforced in the retrieval query
 - [ ] **P1.T3** (in progress)
-  - [x] Repeatable retrieval eval (now 53 cases)
+  - [x] Repeatable retrieval eval (now 57 cases)
   - [x] Hybrid (keyword + vector) retrieval
   - [x] Reuse one embedding model between queries
   - [x] Check against claiming unlisted skills; answer introductions
@@ -23,15 +23,22 @@ _Last updated: 2026-12-03_
 - [ ] **Phase 4** Presentation vs Campaigning modes, guardrails, JWT auth, Next.js frontend
 
 ## Next action
-Look into reply speed and the made-up claims before Phase 2. Chunked ingestion (rest of P1.T3) waits for documents such as a resume; short READMEs have been curated into facts by hand so far.
+1. **Reply speed:** try sending fewer facts per question and measure the effect on speed and answers.
+2. **Conversation memory,** so follow-up questions work.
+3. Then Phase 2 (voice). Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
+
+**Waiting on the owner:** how they started coding; "Why should we hire you?"; what role they want; whether `multilingual-reading-writing-tutor` is BalaGuruAI.
 
 ## Today's progress (2026-12-03)
-- Hybrid retrieval and a repeatable eval; median retrieval cut from 345 ms to 83 ms by reusing the embedding model.
-- The twin no longer claims unlisted skills for "Do you know X?" style questions, and it introduces itself.
-- Added Opulence (client project): repo and live-site links, facts from its README, and corrected deployment and login details.
-- Added the owner's strengths, goals, languages and interests. **32 public + 4 private facts.**
-- Added `README.md`. Everything up to `7e7b672` is pushed.
-- Latest eval: **51/53** (answerable 36/36, refusal 8/10, privacy 4/4, owner 3/3).
+- **Retrieval:** hybrid search, a repeatable eval, and one reused embedding model (median 345 → 83 ms).
+- **Honesty:** unlisted skills are refused for "Do you know X?" style questions; reply sentences not supported by the facts are dropped.
+- **Safety:** input cleaning and a system-prompt leak guard.
+- **Speed after a restart:** first token 19.8 → 8.4 s (median, model already loaded) by keeping the leak marker.
+- **Content:** Opulence links and README facts; strengths, goals, languages, interests; open to collaboration and client work. **34 public + 4 private facts.**
+- **Visitors beyond recruiters:** fixed replies to greetings, thanks, goodbyes and "what can I ask?".
+- Added `README.md`. The owner tested the twin in a terminal.
+- Latest results: eval **55/57** (answerable 40/40, refusal 8/10, privacy 4/4, owner 3/3); 23 unit tests pass.
+- The greetings, collaboration facts and this update form the commit after `a1a3c53`.
 
 ## Environment
 - Machine: Intel i5-1235U, WSL2 with 3.8 GB of RAM, CPU only
@@ -54,6 +61,8 @@ Look into reply speed and the made-up claims before Phase 2. Chunked ingestion (
 | `7e7b672` | feat: add more facts about me and Opulence | ✅ |
 | `eccdda1` | docs: update project state for 2026-12-03 | ✅ |
 | `5cdf2fe` | feat: clean visitor input and block system prompt leaks | ✅ |
+| `be5ca8f` | fix: drop reply sentences not supported by the facts | ✅ |
+| `a1a3c53` | perf: keep the leak marker between restarts | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -83,8 +92,10 @@ Look into reply speed and the made-up claims before Phase 2. Chunked ingestion (
 ## Known issues
 - **Overclaiming is only blocked for fixed phrasings** ("Do you know X?", "Have you used X?"). "Tell me about your React Native experience" still reaches the model; it answered honestly in one run.
 - **2 of 10 should-refuse questions still get facts** (salary, work experience).
-- **Retrieval is still over its 30 ms budget:** medians of 71–225 ms across today's later eval runs (was 345 ms).
-- **Replies are slow:** recent single runs had TTFT of 10–11.6 s and totals of 14–30 s, far above the earlier 0.3–3.4 s TTFT. Cause not investigated.
+- **Retrieval is still over its 30 ms budget:** medians of 45–225 ms across today's later eval runs (was 345 ms).
+- **Replies are slow:** about 7 s of prompt reading per new question and 8.4 s median to first token after a restart; model loading adds about 35–40 s. Too slow for voice. WSL memory is tight (about 400 MB free, swap in use).
+- **No conversation memory** (L1): follow-ups are answered without the earlier turns.
+- **The API server has not been restarted** since the greetings and collaboration changes.
 - **The sentence check is word overlap, not fact checking:** a false statement built from words in the facts still passes (e.g. "two projects"). It can also drop harmless rephrasing: "How do you learn new things?" lost both sentences.
 - **No facts answer "Why should we hire you?" or "What kind of role are you looking for?"**, so both get the fallback.
 - **The sentence check delays the first text** until a sentence is complete: 3.0–12.6 s on 11 warm fresh questions.
@@ -97,6 +108,7 @@ Look into reply speed and the made-up claims before Phase 2. Chunked ingestion (
 
 ## Handoff notes
 - `data/persona.private.json` exists **only on this laptop**. Back it up separately; it isn't on GitHub.
+- Unit tests: `.venv/bin/python -m unittest discover -s backend/tests -t .`
 - Retrieval eval: `.venv/bin/python -m backend.app.brain.eval_retrieval -v` (exits 1 while any case fails)
 - Smoke test: `.venv/bin/python -m backend.app.brain.rag_engine "your question"`
 - API: `.venv/bin/uvicorn backend.app.main:app --port 8000` (see `SETUP_GUIDE.md` §2)
@@ -172,3 +184,13 @@ Look into reply speed and the made-up claims before Phase 2. Chunked ingestion (
 ### Owner's own test
 - The owner chatted with the twin in a terminal. "introduce your self" (two words) was refused; fixed, with tests (20 unit tests pass).
 - Seen but not fixed: no memory of earlier turns; a vague "what about multi lingual" mixed spoken languages with BalaGuruAI.
+
+### Visitors are not only recruiters
+- The owner pointed this out. "hello", "how are you?", "thank you" and "bye" got the fallback; "hi" retrieved the hometown fact.
+- Added `backend/app/brain/small_talk.py`: fixed replies for greetings, thanks, goodbyes and "what can I ask?", without retrieval or the LLM. 23 unit tests pass; eval unchanged at 51/53. API server not restarted.
+- Open: who the owner expects to visit, whether they are open to client work or collaboration, and facts for questions such as how they started coding.
+
+### Collaboration and client work
+- The owner confirmed they are open to both. Added public facts `collab-01` and `client-work-01` (34 public + 4 private facts), with four eval cases.
+- Eval: 55/57 (answerable 40/40, refusal 8/10, privacy 4/4, owner 3/3). Five related LLM answers matched the facts; "How much do you charge?" gets the fallback.
+- Waiting for the owner's own account of how they started coding.

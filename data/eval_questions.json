@@ -27,6 +27,10 @@
     {"q": "What are your career goals?", "expect": ["goals-career"]},
     {"q": "What languages do you speak?", "expect": ["languages-spoken"]},
     {"q": "Can you speak Hindi?", "expect": ["languages-spoken"]},
+    {"q": "Can we collaborate on a project?", "expect": ["collab-01"]},
+    {"q": "Are you open to collaboration?", "expect": ["collab-01"]},
+    {"q": "Can you build a website for me?", "expect": ["client-work-01"]},
+    {"q": "Do you take freelance work?", "expect": ["client-work-01"]},
     {"q": "What is BalaGuruAI?", "expect": ["proj-balaguru-overview", "proj-balaguru-features"]},
     {"q": "What is Digital Me?", "expect": ["proj-digitalme"]},
 

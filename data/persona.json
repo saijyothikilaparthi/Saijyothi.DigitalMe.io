@@ -31,6 +31,8 @@
     {"id": "interests-travel", "category": "interests", "visibility": "public", "text": "I like to travel and explore new places on my own."},
     {"id": "interests-food", "category": "interests", "visibility": "public", "text": "My favourite food is sweets. I love sweets."},
     {"id": "interests-building", "category": "interests", "visibility": "public", "text": "I love building things."},
+    {"id": "collab-01", "category": "work", "visibility": "public", "text": "Yes, I'm open to collaborating on projects. If you have a project idea we can work on together, email me at saijyothikilaparthi529@gmail.com."},
+    {"id": "client-work-01", "category": "work", "visibility": "public", "text": "Yes, I'm open to client work. If you want me to build a website or an application for you, email me at saijyothikilaparthi529@gmail.com."},
     {"id": "contact-01", "category": "contact", "visibility": "public", "text": "You can contact me or connect with me on LinkedIn at linkedin.com/in/sai-jyothi-kilaparthi-85977a298, and see my code on GitHub at github.com/saijyothikilaparthi."},
     {"id": "contact-email", "category": "contact", "visibility": "public", "text": "My email address is saijyothikilaparthi529@gmail.com, and you can email me there."},
 

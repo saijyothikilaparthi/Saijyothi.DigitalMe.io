@@ -99,6 +99,7 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/guardrails/grounding.py` | Drops reply sentences not supported by the retrieved facts |
 | `backend/tests/` | Unit tests |
 | `data/.canary` | Saved leak-detection marker (gitignored) |
+| `backend/app/brain/small_talk.py` | Fixed replies for greetings, thanks, goodbyes and "what can I ask?" |
 | `backend/app/brain/eval_retrieval.py` | Retrieval eval over `data/eval_questions.json` |
 | `docs/blueprint/` | Original implementation sketch, reference only (not current) |
 | `data/persona.private.json` | Private L3 facts (gitignored) |

@@ -10,6 +10,7 @@ real-time avatar that speaks in my cloned voice, built on open-source models wit
 - Hybrid retrieval: vector search plus BM25 keyword search
 - Public/private fact split, filtered inside the database query
 - A fixed reply, without calling the LLM, when nothing relevant is found
+- Instant fixed replies to greetings, thanks, goodbyes and "what can I ask?"
 - A code check against claiming unlisted skills (common phrasings only)
 - Project links returned beside answers, taken from the facts and not from the model
 - A word-overlap check that drops reply sentences not supported by the facts

@@ -28,6 +28,7 @@ from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
 from backend.app.brain.questions import is_introduction, names_unlisted_skill
+from backend.app.brain.small_talk import small_talk_reply
 from backend.app.guardrails.grounding import SentenceFilter
 from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, load_canary
 
@@ -161,7 +162,7 @@ class RAGEngine:
         Private facts are excluded at the database level, for both searches, unless
         include_private=True (Campaigning Mode only)."""
         query = clean_input(query)
-        if not query:
+        if not query or self._small_talk(query):
             return []
         where = None if include_private else {"visibility": "public"}
         count = len(self.collection.get(where=where, include=[])["ids"])
@@ -202,6 +203,13 @@ class RAGEngine:
         return list(found.values())
 
     # ---------- prompt ----------
+
+    def _small_talk(self, message: str) -> str | None:
+        return small_talk_reply(clean_input(message), self.persona["identity"]["name"])
+
+    def _reply_without_facts(self, question: str) -> str:
+        """When nothing is retrieved the model is not called."""
+        return self._small_talk(question) or NO_CONTEXT_REPLY
 
     def _reply_filter(self, chunks: list[RetrievedChunk]) -> ReplyFilter:
         # Sources are what the model was given: the facts and who it is. Not the question.
@@ -245,7 +253,7 @@ class RAGEngine:
     def answer(self, question: str, k: int = 3) -> str:
         chunks = self.retrieve(question, k)
         if not chunks:
-            return NO_CONTEXT_REPLY
+            return self._reply_without_facts(question)
         msgs = self.build_messages(question, chunks)
         resp = self.llm.chat(model=self.model, messages=msgs, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE)
         out = self._reply_filter(chunks)
@@ -255,7 +263,7 @@ class RAGEngine:
     def stream_answer(self, question: str, k: int = 3) -> Iterator[str]:
         chunks = self.retrieve(question, k)
         if not chunks:
-            yield NO_CONTEXT_REPLY
+            yield self._reply_without_facts(question)
             return
         msgs = self.build_messages(question, chunks)
         out = self._reply_filter(chunks)
@@ -277,7 +285,7 @@ class RAGEngine:
 
     async def astream(self, question: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
         if not chunks:
-            yield NO_CONTEXT_REPLY
+            yield self._reply_without_facts(question)
             return
         stream = await self.allm.chat(
             model=self.model,
