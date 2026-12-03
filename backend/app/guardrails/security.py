@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import unicodedata
+from pathlib import Path
 
 BLOCKED_REPLY = "I can't share that."
 # The tags that mark retrieved facts in the prompt. A visitor typing them could
@@ -31,9 +32,20 @@ def clean_input(text: str) -> str:
     return " ".join(text.split())
 
 
-def new_canary() -> str:
-    """Random marker placed in the system prompt. CANARY_TOKEN overrides it."""
-    return os.getenv("CANARY_TOKEN") or f"CNRY-{secrets.token_hex(8)}"
+def load_canary(path: Path) -> str:
+    """Random marker placed in the system prompt. CANARY_TOKEN overrides it.
+
+    Saved to `path` so it survives restarts: a changed system prompt makes Ollama
+    read the whole prompt again instead of reusing its cache.
+    """
+    if token := os.getenv("CANARY_TOKEN"):
+        return token
+    if path.exists() and (token := path.read_text(encoding="utf-8").strip()):
+        return token
+    token = f"CNRY-{secrets.token_hex(8)}"
+    path.touch(mode=0o600)
+    path.write_text(token + "\n", encoding="utf-8")
+    return token
 
 
 class LeakGuard:

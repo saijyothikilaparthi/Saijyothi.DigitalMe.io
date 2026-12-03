@@ -29,7 +29,7 @@ from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 from backend.app.brain.keyword import keyword_search
 from backend.app.brain.questions import is_introduction, names_unlisted_skill
 from backend.app.guardrails.grounding import SentenceFilter
-from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, new_canary
+from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, load_canary
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = PROJECT_ROOT / "data"
@@ -37,6 +37,8 @@ PERSONA_PATH = DATA_DIR / "persona.json"
 # Gitignored. Facts here are tagged private and only retrievable with include_private=True.
 PRIVATE_PERSONA_PATH = DATA_DIR / "persona.private.json"
 CHROMA_DIR = DATA_DIR / "chroma"
+# Gitignored. The leak-detection marker, kept so the system prompt is the same after a restart.
+CANARY_PATH = DATA_DIR / ".canary"
 
 DEFAULT_MODEL = "llama3.2:3b"
 COLLECTION_NAME = "knowledge_base"
@@ -111,7 +113,7 @@ class RAGEngine:
         # One instance for the process: Chroma's default embedding function reloads the
         # model on every call. Same model, so stored vectors stay compatible.
         self.embed = ONNXMiniLM_L6_V2()
-        self.canary = new_canary()
+        self.canary = load_canary(CANARY_PATH)
         self.system_prompt = self._build_system_prompt()
 
     # ---------- ingestion ----------

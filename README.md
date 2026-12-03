@@ -12,6 +12,7 @@ real-time avatar that speaks in my cloned voice, built on open-source models wit
 - A fixed reply, without calling the LLM, when nothing relevant is found
 - A code check against claiming unlisted skills (common phrasings only)
 - Project links returned beside answers, taken from the facts and not from the model
+- A word-overlap check that drops reply sentences not supported by the facts
 - Input cleaning and a check that blocks replies leaking the hidden instructions' marker
 - FastAPI server: `GET /health`, `POST /chat`, `WS /ws/chat` (token streaming)
 

@@ -34,7 +34,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama) plus a user message holding `<context>` and the question.
 6. A sentence splitter groups tokens into sentences, and each sentence goes to TTS as soon as it's complete.
 7. TTS audio chunks go (a) to the browser and (b) through ngrok to Colab.
-Every reply passes through `LeakGuard` ✅, which blocks the canary placed at the start of the system prompt, even when split across tokens.
+Every reply passes through `LeakGuard` ✅, which blocks the canary placed at the start of the system prompt, even when split across tokens. Then `SentenceFilter` ✅ releases one complete sentence at a time and drops those with material not in the retrieved facts.
 8. MuseTalk renders mouth-region frames for each audio chunk and streams them back to the browser, synced with the audio.
 
 **Key principle:** stream everything. Every stage starts on partial input from the stage before it, so latencies overlap instead of adding up.
@@ -96,7 +96,9 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/brain/keyword.py` | BM25 keyword search used by `retrieve()` |
 | `backend/app/brain/questions.py` | Skill-claim and introduction checks used by `retrieve()` |
 | `backend/app/guardrails/security.py` | Input cleaning, canary, streaming leak guard |
+| `backend/app/guardrails/grounding.py` | Drops reply sentences not supported by the retrieved facts |
 | `backend/tests/` | Unit tests |
+| `data/.canary` | Saved leak-detection marker (gitignored) |
 | `backend/app/brain/eval_retrieval.py` | Retrieval eval over `data/eval_questions.json` |
 | `docs/blueprint/` | Original implementation sketch, reference only (not current) |
 | `data/persona.private.json` | Private L3 facts (gitignored) |

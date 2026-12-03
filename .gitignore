@@ -5,3 +5,4 @@ __pycache__/
 data/chroma/
 data/persona.private.json
 *:Zone.Identifier
+data/.canary

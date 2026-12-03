@@ -1,8 +1,12 @@
 """Run:  .venv/bin/python -m unittest discover -s backend/tests -t ."""
 
+import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, new_canary
+from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, load_canary
 
 CANARY = "CNRY-0123456789abcdef"
 
@@ -43,8 +47,27 @@ class Leak(unittest.TestCase):
         out = stream(["ok "] + list(CANARY.upper()) + [" more"])
         self.assertEqual(out, "ok " + BLOCKED_REPLY)
 
-    def test_canary_is_random(self):
-        self.assertNotEqual(new_canary(), new_canary())
+
+class Canary(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        env = mock.patch.dict(os.environ, {"CANARY_TOKEN": ""})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_same_after_restart_and_private_file(self):
+        path = self.folder / "a"
+        self.assertEqual(load_canary(path), load_canary(path))
+        self.assertEqual(path.stat().st_mode & 0o077, 0)
+
+    def test_random_for_each_install(self):
+        self.assertNotEqual(load_canary(self.folder / "a"), load_canary(self.folder / "b"))
+
+    def test_environment_overrides(self):
+        os.environ["CANARY_TOKEN"] = "CNRY-fixed"
+        self.assertEqual(load_canary(self.folder / "a"), "CNRY-fixed")
 
 
 if __name__ == "__main__":

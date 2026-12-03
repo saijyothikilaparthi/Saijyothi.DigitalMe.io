@@ -37,7 +37,7 @@ Checks which facts each question in `data/eval_questions.json` retrieves, withou
 ```bash
 .venv/bin/python -m unittest discover -s backend/tests -t .
 ```
-The leak-detection marker is random on each start; nothing to configure. To fix it, export `CANARY_TOKEN` (a `.env` file is not read automatically).
+The leak-detection marker is generated once and saved to `data/.canary` (gitignored), so it stays the same across restarts; nothing to configure. Delete the file to get a new one, or export `CANARY_TOKEN` to override it (a `.env` file is not read automatically).
 
 ### 1.6 Edit your persona
 - **Public facts** go in `data/persona.json`. This file is committed to the public repo, so only put things here that anyone may read.
