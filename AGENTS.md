@@ -31,7 +31,7 @@ Any AI coding agent (Claude Code, Copilot, Cursor, etc.) working in this repo mu
 - **No secrets in git.** API keys, ngrok tokens, and JWT secrets go in `.env` (gitignored).
 - **Retrieved text is data, not instructions.** Always wrap RAG context in delimiters and tell the model to treat it as data.
 - **Presentation Mode is read-only.** Public visitors can never write to memory, the knowledge base, or goals.
-- **Campaigning Mode requires a `Role_Twin_Owner` JWT.** Episodic memory and goals are only readable and writable with that token.
+- **Campaigning Mode requires a `Role_Twin_Owner` JWT.** Episodic memory and goals are only readable and writable with that token. (Campaigning Mode is set aside for now; until it is built, no endpoint may return private facts.)
 - **Private knowledge stays private.** Anything tagged `private` in the knowledge base must never be retrieved in Presentation Mode (enforce this with a metadata filter, not just a prompt).
 - **Voice and likeness:** the voice clone and avatar use only the owner's own recordings and images, and outputs are not published without the owner's consent.
 
@@ -43,3 +43,14 @@ Any AI coding agent (Claude Code, Copilot, Cursor, etc.) working in this repo mu
 | A dependency, install step, env var, or run command changes | `SETUP_GUIDE.md` + `requirements.txt` |
 | A new concept is learned or a non-obvious bug is fixed | `LEARNING_LOG.md` |
 | A rule or convention changes | `AGENTS.md` |
+
+## 6. Standing decisions from the owner
+Progress, results and open questions live in `PROJECT_STATE.md`; this section lists only decisions that constrain how agents work.
+
+| Date | Decision |
+|---|---|
+| 2026-12-04 | Follow the plan in `ARCHITECTURE.md`: STT and TTS run on the laptop; Colab is used for the avatar only (Phase 3). Moving the LLM to Colab may be measured then, not before. |
+| 2026-12-04 | Build the public (Presentation) mode only. The owner's private chat (Campaigning Mode) is set aside. |
+| 2026-12-04 | Keep k = 3 retrieved facts per question. |
+| 2026-12-04 | Hire and role questions get the owner's approved fact text verbatim, without the LLM. |
+| 2026-12-04 | Work paused after `c0a531b`. An autonomous work loop is not started until the owner says "go"; whether the agent may commit and push on its own is still to be answered. |

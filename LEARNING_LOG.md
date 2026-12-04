@@ -74,7 +74,11 @@ Takeaways:
 
 ---
 
+- **Ollama's default thread count (6 here, the physical cores WSL reports) was fastest.** 4 threads: first token 4.41 s; 6: 3.02 s; 8: 3.78 s; 12: 3.36 s and writing halved (6.8 → 3.2 tok/s), because the extra threads land on hyperthreads and efficiency cores. Not swapping mattered more: the same questions took 5.1 s to the first token when WSL had 3.8 GB and was in swap.
+
 ## 3. Streaming STT: Faster-Whisper 🚧 (Phase 2)
+- **Rejoining a split question:** answer at once and cancel if the speaker resumes, rather than waiting longer before every answer. The catch: half a question often matches nothing, so its "I don't know" is ready instantly and is sent before the rest arrives. Hold reply text until the join window closes; slow replies pay nothing.
+- **Cancelling an asyncio task stops the Ollama request** (the stream's HTTP connection closes), but not a thread started with `asyncio.to_thread`. So transcriptions run as their own tasks and are waited on with `asyncio.wait`, which doesn't cancel them; cancelling them would release the STT lock while the thread still ran.
 - A CTranslate2 reimplementation of OpenAI Whisper. With **int8 quantization** it runs efficiently on CPU, trading a little accuracy for a lot of speed.
 - Whisper is not natively streaming. Real-time setups feed short overlapping audio windows and use **voice activity detection (VAD)** to detect when the speaker has finished. End-of-speech detection is a big part of perceived latency.
 - **Whisper's cost is almost fixed per call.** The encoder always processes a 30-second window (shorter audio is padded), so a 3.2 s question took 85–90% as long as an 11 s clip (`tiny.en` 533 vs 609 ms, `base.en` 872 vs 1030 ms). Re-running Whisper for partial transcripts while someone talks costs that full price each time.

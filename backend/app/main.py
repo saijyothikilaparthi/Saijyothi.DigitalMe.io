@@ -9,18 +9,30 @@ Endpoints
                  server replies {"type":"sources", "links": [...]} -> many {"type":"token"} -> {"type":"done"}
                  Each connection remembers its last few turns (RAM only), so follow-ups work.
                  POST /chat is stateless.
+- WS   /ws/talk  voice in, text out; client sends binary 16 kHz mono 16-bit PCM and
+                 {"type": "stop"} when the microphone closes. Events: see voice/talk.py.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
 import time
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError
 
 from backend.app.brain.memory import Conversation
 from backend.app.brain.rag_engine import RAGEngine, RetrievedChunk
+from backend.app.voice.stt import Transcriber
+from backend.app.voice.talk import TalkSession
+from backend.app.voice.vad import EndpointDetector, SileroVAD
+
+# Largest audio message accepted: about 2 s of 16 kHz 16-bit mono.
+MAX_AUDIO_BYTES = 64_000
 
 
 class ChatRequest(BaseModel):
@@ -57,6 +69,11 @@ async def lifespan(app: FastAPI):
     engine.ingest_persona()
     await engine.awarmup()
     app.state.engine = engine
+    stt = Transcriber()
+    stt.warmup()
+    app.state.stt = stt
+    # One transcription at a time across all connections: each already uses 4 threads.
+    app.state.stt_lock = asyncio.Lock()
     yield
 
 
@@ -126,3 +143,49 @@ async def ws_chat(ws: WebSocket) -> None:
             )
     except WebSocketDisconnect:
         pass
+
+
+@app.websocket("/ws/talk")
+async def ws_talk(ws: WebSocket) -> None:
+    engine: RAGEngine = ws.app.state.engine
+    stt: Transcriber = ws.app.state.stt
+    stt_lock: asyncio.Lock = ws.app.state.stt_lock
+    await ws.accept()
+    conversation = Conversation()
+
+    async def transcribe(audio: np.ndarray) -> str:
+        async with stt_lock:
+            return (await asyncio.to_thread(stt.transcribe, audio)).text
+
+    async def answer(question: str) -> AsyncIterator[tuple[str, dict]]:
+        chunks = await engine.aretrieve(question, previous=conversation.questions())
+        sources = [s.model_dump() for s in _sources(chunks)]
+        yield "sources", {"sources": sources, "links": engine.links_for(chunks)}
+        async for tok in engine.astream(question, chunks, conversation):
+            yield "token", {"text": tok}
+
+    session = TalkSession(ws.send_json, EndpointDetector(SileroVAD()), transcribe, answer)
+    try:
+        await session.send({"type": "ready"})
+        while True:
+            message = await ws.receive()
+            if message["type"] == "websocket.disconnect":
+                break
+            if (pcm := message.get("bytes")) is not None:
+                if len(pcm) > MAX_AUDIO_BYTES:
+                    await session.send({"type": "error", "detail": "Audio message too large."})
+                    continue
+                await session.feed(pcm)
+                continue
+            try:
+                control = json.loads(message.get("text") or "")
+            except ValueError:
+                control = None
+            if control == {"type": "stop"}:
+                await session.stop()
+            else:
+                await session.send({"type": "error", "detail": 'Send PCM bytes or {"type": "stop"}.'})
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await session.close()

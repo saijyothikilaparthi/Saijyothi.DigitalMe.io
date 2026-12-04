@@ -3,7 +3,7 @@
 _Last updated: 2026-12-04_
 
 ## Current phase
-**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2, 2b, 4 and 5 (conversation memory) done. Task 3 in progress: only chunked ingestion of long documents is left. **Phase 2 (voice) started:** STT model benchmark and end-of-speech detection done, not wired into the API yet.
+**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2, 2b, 4 and 5 (conversation memory) done. Task 3 in progress: only chunked ingestion of long documents is left. **Phase 2 (voice) started:** STT benchmark, end-of-speech detection and the `/ws/talk` voice endpoint (text reply) done; TTS next.
 
 ## Roadmap
 - [x] **P1.T1** Python venv + baseline deps, persona schema, `RAGEngine` (ChromaDB + Ollama)
@@ -24,7 +24,7 @@ _Last updated: 2026-12-04_
   - [x] `Transcriber` + model benchmark (`backend/app/voice/stt.py`)
   - [ ] Choose the model on the owner's own spoken questions (`base.en` provisional)
   - [x] End-of-speech detection (`backend/app/voice/vad.py`)
-  - [ ] `WS /ws/talk` endpoint: 16 kHz PCM in, transcript to the brain, reply out
+  - [x] `WS /ws/talk` endpoint: 16 kHz PCM in, transcript to the brain, text reply out (tested with synthetic speech only)
   - [ ] TTS
 - [ ] **Phase 3** Colab T4 avatar renderer (MuseTalk 1.5) over an ngrok WebSocket
 - [ ] **Phase 4** Public (Presentation) mode, guardrails, Next.js frontend. **Campaigning Mode (owner's private chat, JWT, episodic memory, goals) is set aside** (owner's decision, 2026-12-04); private facts stay filtered out of every endpoint.
@@ -32,9 +32,23 @@ _Last updated: 2026-12-04_
 ## Next action
 1. **Reply speed:** measured on 2026-12-04 (see session log). A lower fixed k is faster but loses answer content, so k stays at 3 (owner's decision, 2026-12-04). Dropping only weak extra facts is noted as an idea, not planned.
 2. ~~Conversation memory~~ done and committed 2026-12-04 (`ed3c39c`).
-3. Phase 2 (voice), in progress. STT is benchmarked (see session log). End-of-speech detection is built. Next: a `/ws/talk` endpoint (PCM in → VAD → STT → brain); then pick `tiny.en` or `base.en` and the silence length using the owner's own recorded questions. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
+3. Phase 2 (voice), in progress. STT is benchmarked and end-of-speech detection is built (committed `c0a531b`). `/ws/talk` built 2026-12-04. **Next:** TTS with a stock Kokoro voice. Then pick `tiny.en` or `base.en` and the silence length using the owner's own recorded questions.
+4. Work that needs nothing from the owner, in order: Kokoro TTS → public Next.js site (mic, chat, links, avatar placeholder; Node 22 is installed) → rate limits and public-mode checks → Colab avatar notebook, ready for the owner to run.
+5. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
 
-**Waiting on the owner:** about 10 short recordings of themselves asking visitor-style questions ("Do you know React?", "Tell me about Opulence"), with the exact words, to measure STT accuracy on their accent; a short voice recording for cloning later; optionally the resume and project READMEs for chunked ingestion. The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
+**Paused 2026-12-04 at the owner's request.** The owner offered to let the agent work in a loop while they are away; that is **not started**. On return the owner will say "go" and answer whether the agent may commit and push each finished component on its own (until then, commit only when asked, per `AGENTS.md` §3).
+
+**Waiting on the owner:**
+- Face video, 10–30 s, facing the camera, steady, good light, talking (avatar).
+- Voice sample, 15–30 s of reading, quiet room, with the exact text (voice clone).
+- About 10 recorded visitor-style questions with the exact words (STT model choice on their accent).
+- Consent to use the face video and voice for the avatar and clone (`AGENTS.md` §4).
+- ngrok auth token, added by the owner to `.env` as `NGROK_AUTHTOKEN` (never pasted in chat).
+- Media goes in `data/media/` (to be gitignored before anything is placed there).
+- Optional: resume and project READMEs; permission to measure `llama3.2:1b` for speed (measure only, not switch).
+- Colab can't be driven by the agent (no Google sign-in): the agent writes the notebook, the owner runs it and pastes back the ngrok URL. Free Colab disconnects after about 90 min idle, 12 h at most.
+
+The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 
 ## Today's progress (2026-12-03)
 - **Retrieval:** hybrid search, a repeatable eval, and one reused embedding model (median 345 → 83 ms).
@@ -73,6 +87,7 @@ _Last updated: 2026-12-04_
 | `bd6a6e6` | feat: reply to greetings and add collaboration facts | ✅ |
 | `ed3c39c` | feat: remember recent turns so follow-up questions work | ✅ |
 | `d3d3bcb` | feat: answer hire and role questions in the owner's words | ✅ |
+| `c0a531b` | feat: add speech-to-text and end-of-speech detection | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -100,7 +115,10 @@ _Last updated: 2026-12-04_
 - Rechecked 5 answers after the reframe: all correct and in character, nothing invented, 3.6–6.1 s total each.
 
 ## Known issues
-- **A pause can split a question:** with 500 ms of silence ending an utterance, the JFK clip's pauses split it into 4 pieces (3 at 800 ms). Not yet checked on conversational questions; the endpoint will need a rule for pieces that arrive close together.
+- **A pause can split a question:** `/ws/talk` joins pieces when speech resumes within about 1.75 s and no reply text has gone out. A longer pause still makes two questions, and two separate questions asked that close together become one. Not checked on human speech.
+- **No interrupting:** speech during a reply is queued as the next question (at most 3 waiting).
+- **`/ws/talk` has no rate limit, origin check or connection cap;** it must not be exposed publicly before those exist.
+- **Noise may be transcribed as words** (a known Whisper habit, not tested here); only an empty transcript is ignored.
 - **End of speech to text is about 1.5 s:** about 650 ms to detect the end plus about 850 ms for `base.en`.
 - **STT is 3.5–6x over its 150 ms budget:** median 0.53 s (`tiny.en`) to 0.87 s (`base.en`) for a 3.2 s question on this CPU. Small next to the LLM's 5 s first token, but partial transcripts while the visitor speaks would cost the same again for each update.
 - **Overclaiming is only blocked for fixed phrasings** ("Do you know X?", "Have you used X?"). "Tell me about your React Native experience" still reaches the model; it answered honestly in one run.
@@ -285,3 +303,21 @@ _Last updated: 2026-12-04_
 
 - The default is already best, so nothing was changed. First token is down from 5.10 s (measured earlier the same day, when WSL was swapping) to 3.02 s: the extra RAM did that. Model load is still 40–65 s.
 - **Owner's decision:** the private owner chat (Campaigning Mode) is set aside; build the public mode only.
+
+### Voice endpoint `/ws/talk`
+- Added `backend/app/voice/talk.py` (`TalkSession`) and the endpoint in `main.py`: binary 16 kHz mono PCM in; JSON events out (speech start/end, transcript, sources, tokens, done). The STT model now loads at server start. The Silero session is shared between connections.
+- A split question is rejoined and the pending answer cancelled. **Found live:** half a question ("Tell me about") gets the instant fallback, which went out before the second half could join. Reply text is now held until 1.5 s after the end event; only instant replies get slower.
+- A fixed hire or role answer is now remembered only after it has been sent.
+- 52 unit tests pass (10 new, with fake STT and brain). Eval unchanged: answerable 47/47, refusal 8/10, privacy 4/4, owner 3/3, follow-up 16/17; retrieval median 80 ms.
+- **Live, real models, audio streamed in real time.** The voice is synthetic (ffmpeg `flite`), so this says nothing about accuracy on a person. Single runs, times from the last word:
+
+| Case | Transcript | First reply text |
+|---|---|---|
+| "Where did you study?" (2 runs) | 1.5–1.6 s | 8.3 s and 13.2 s |
+| Follow-up "And before that?" | 1.9 s | 7.9 s |
+| "Tell me about … your projects" (3 runs, 1.0–1.6 s pause) | 1.4–1.7 s | 11.5–19.4 s |
+
+- Ollama logged `cancel task` when a pending answer was cancelled mid-request. A disconnect mid-reply left the server working. `/ws/chat` still answers.
+- Mis-heard: "Hello there." became "below there." (fallback reply), and "And" was dropped from the follow-up.
+- Memory: the API process used 830 MB; with the LLM loaded, 887 MB was available.
+- Not done: browser or microphone test, human voice, two visitors at once, TTS.

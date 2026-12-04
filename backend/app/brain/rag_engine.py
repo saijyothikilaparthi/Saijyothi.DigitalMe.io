@@ -337,9 +337,10 @@ class RAGEngine:
             yield self._reply_without_facts(question)
             return
         if fixed := self._fixed_reply(question, chunks):
+            yield fixed
+            # After the yield: a voice reply cancelled before it was sent isn't remembered.
             if history is not None:
                 history.add(clean_input(question), [c.text for c in chunks], fixed)
-            yield fixed
             return
         stream = await self.allm.chat(
             model=self.model,

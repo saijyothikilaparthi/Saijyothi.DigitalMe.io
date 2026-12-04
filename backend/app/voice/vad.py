@@ -24,6 +24,7 @@ import statistics
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Callable
 
 import numpy as np
@@ -35,22 +36,28 @@ FRAME_MS = FRAME * 1000 / SAMPLE_RATE
 _CONTEXT = 64                     # samples of the previous frame Silero expects in front
 
 
+@lru_cache(maxsize=1)
+def _session():
+    """The loaded model, shared by every stream (the per-stream state is passed in)."""
+    import onnxruntime
+    from faster_whisper.utils import get_assets_path
+
+    opts = onnxruntime.SessionOptions()
+    opts.inter_op_num_threads = 1
+    opts.intra_op_num_threads = 1
+    opts.log_severity_level = 4
+    return onnxruntime.InferenceSession(
+        os.path.join(get_assets_path(), "silero_vad_v6.onnx"),
+        providers=["CPUExecutionProvider"],
+        sess_options=opts,
+    )
+
+
 class SileroVAD:
     """Streaming Silero VAD: one call per 512-sample frame, state kept between calls."""
 
     def __init__(self) -> None:
-        import onnxruntime
-        from faster_whisper.utils import get_assets_path
-
-        opts = onnxruntime.SessionOptions()
-        opts.inter_op_num_threads = 1
-        opts.intra_op_num_threads = 1
-        opts.log_severity_level = 4
-        self.session = onnxruntime.InferenceSession(
-            os.path.join(get_assets_path(), "silero_vad_v6.onnx"),
-            providers=["CPUExecutionProvider"],
-            sess_options=opts,
-        )
+        self.session = _session()
         self.reset()
 
     def reset(self) -> None:

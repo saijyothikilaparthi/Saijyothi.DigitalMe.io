@@ -80,6 +80,23 @@ Each WebSocket connection remembers its last 3 turns, so send follow-ups (`"Is i
 
 To stop a background server, don't use `pkill -f "uvicorn ..."` from a script whose own command line contains that text: it kills the script's shell too. Stop it with Ctrl+C or by its process id.
 
+Voice test: `/ws/talk` takes 16 kHz mono 16-bit PCM. This speaks a question with ffmpeg's built-in synthetic voice and streams it:
+```bash
+ffmpeg -y -loglevel error -f lavfi -i "flite=text='Where did you study?':voice=slt" -ar 16000 -ac 1 -f s16le /tmp/q.pcm
+.venv/bin/python -c "
+import asyncio, json, websockets
+async def main():
+    async with websockets.connect('ws://localhost:8000/ws/talk') as ws:
+        pcm = open('/tmp/q.pcm', 'rb').read()
+        for i in range(0, len(pcm), 3200):
+            await ws.send(pcm[i:i+3200])
+        await ws.send(json.dumps({'type': 'stop'}))
+        while (m := json.loads(await ws.recv()))['type'] != 'idle':
+            print(m)
+asyncio.run(main())"
+```
+Server start also loads the STT model (downloaded on first use, see 3.1).
+
 Facts whose text starts with `TODO` are **not** loaded. With only placeholders, `/health` shows `"facts": 0` and every answer is the "I don't have that in my knowledge base yet" fallback. That's expected.
 
 ## 3. Speech: STT and TTS (Phase 2)
