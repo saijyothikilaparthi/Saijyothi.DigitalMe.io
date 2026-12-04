@@ -74,6 +74,10 @@ async def main():
 asyncio.run(main())"
 ```
 
+Each WebSocket connection remembers its last 3 turns, so send follow-ups (`"Is it live?"`) on the **same** socket. `POST /chat` has no memory. Memory is RAM only and is gone when the socket closes.
+
+To stop a background server, don't use `pkill -f "uvicorn ..."` from a script whose own command line contains that text: it kills the script's shell too. Stop it with Ctrl+C or by its process id.
+
 Facts whose text starts with `TODO` are **not** loaded. With only placeholders, `/health` shows `"facts": 0` and every answer is the "I don't have that in my knowledge base yet" fallback. That's expected.
 
 ## 3. Speech: STT and TTS 📐 (Phase 2)

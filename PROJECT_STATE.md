@@ -1,9 +1,9 @@
 # PROJECT_STATE — Digital Me
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 ## Current phase
-**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2 and 2b done; Task 4 done. Task 3 in progress: only chunked ingestion of long documents is left.
+**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2, 2b, 4 and 5 (conversation memory) done. Task 3 in progress: only chunked ingestion of long documents is left.
 
 ## Roadmap
 - [x] **P1.T1** Python venv + baseline deps, persona schema, `RAGEngine` (ChromaDB + Ollama)
@@ -18,14 +18,15 @@ _Last updated: 2026-12-03_
   - [x] Project links returned beside answers
   - [ ] Ingestion of longer documents (resume, project READMEs) with chunking (300–500 characters with overlap)
 - [x] **P1.T4** Input canonicalization and a canary check on replies (random token saved in `data/.canary`; `CANARY_TOKEN` overrides)
+- [x] **P1.T5** Conversation memory (L1): last 3 turns per WebSocket connection, follow-up retrieval
 - [ ] **Phase 2** Streaming STT (Faster-Whisper int8) + TTS (Kokoro-82M / F5-TTS)
 - [ ] **Phase 3** Colab T4 avatar renderer (MuseTalk 1.5) over an ngrok WebSocket
 - [ ] **Phase 4** Presentation vs Campaigning modes, guardrails, JWT auth, Next.js frontend
 
 ## Next action
-1. **Reply speed:** try sending fewer facts per question and measure the effect on speed and answers.
-2. **Conversation memory,** so follow-up questions work.
-3. Then Phase 2 (voice). Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
+1. **Reply speed:** measured on 2026-12-04 (see session log). A lower fixed k is faster but loses answer content, so k stays at 3 (owner's decision, 2026-12-04). Dropping only weak extra facts is noted as an idea, not planned.
+2. ~~Conversation memory~~ done 2026-12-04 (not committed yet).
+3. Phase 2 (voice): streaming STT with Faster-Whisper, then TTS. Check RAM first: with the API server and the model loaded, WSL had 34 MB free and 527 MB in swap. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
 
 **Waiting on the owner:** how they started coding; "Why should we hire you?"; what role they want; whether `multilingual-reading-writing-tutor` is BalaGuruAI.
 
@@ -94,8 +95,10 @@ _Last updated: 2026-12-03_
 - **2 of 10 should-refuse questions still get facts** (salary, work experience).
 - **Retrieval is still over its 30 ms budget:** medians of 45–225 ms across today's later eval runs (was 345 ms).
 - **Replies are slow:** about 7 s of prompt reading per new question and 8.4 s median to first token after a restart; model loading adds about 35–40 s. Too slow for voice. WSL memory is tight (about 400 MB free, swap in use).
-- **No conversation memory** (L1): follow-ups are answered without the earlier turns.
-- **The API server has not been restarted** since the greetings and collaboration changes.
+- **Memory makes the word-overlap check weaker:** remembered facts count as sources, so "What was your CGPA there?" got "SSC… with 96.1 percent" (96.1 is the Intermediate score). One live run.
+- **"And Django?" after "Do you know React?"** retrieves backend facts: the skill check only knows fixed phrasings, and a short follow-up naming a new skill isn't one.
+- **Ollama's prompt cache is shared:** several visitors at once would push each other's conversations out of the cache, so memory's low cost holds for one conversation at a time.
+- **RAM is the limit:** with the API server and the model loaded, WSL had 34 MB free and 527 MB in swap; live first sentences took 7.9–27.1 s.
 - **The sentence check is word overlap, not fact checking:** a false statement built from words in the facts still passes (e.g. "two projects"). It can also drop harmless rephrasing: "How do you learn new things?" lost both sentences.
 - **No facts answer "Why should we hire you?" or "What kind of role are you looking for?"**, so both get the fallback.
 - **The sentence check delays the first text** until a sentence is complete: 3.0–12.6 s on 11 warm fresh questions.
@@ -194,3 +197,29 @@ _Last updated: 2026-12-03_
 - The owner confirmed they are open to both. Added public facts `collab-01` and `client-work-01` (34 public + 4 private facts), with four eval cases.
 - Eval: 55/57 (answerable 40/40, refusal 8/10, privacy 4/4, owner 3/3). Five related LLM answers matched the facts; "How much do you charge?" gets the fallback.
 - Waiting for the owner's own account of how they started coding.
+
+## Session log — 2026-12-04
+
+### Fewer facts per question (k), measured; no code changed
+- **Retrieval, 40 answerable eval cases:** k=3 40/40, k=2 40/40, k=1 37/40 (misses: hobbies, projects, career goals). Median context 346 → 230 → 123 characters.
+- **LLM, 10 questions × k = 3, 2, 1**, one run each, Ollama's cache reset to the system prompt before every call. Medians:
+
+| k | Prompt tokens | Prompt reading | First token | Total |
+|---|---|---|---|---|
+| 3 | 398 | 4.94 s | 5.10 s | 9.18 s |
+| 2 | 373 | 4.01 s | 4.03 s | 9.91 s |
+| 1 | 339 | 2.47 s | 2.72 s | 8.80 s |
+
+- **Effect on answers:** k=2 dropped real content in 4 of 10 answers ("Tell me about yourself" lost the objective; hobbies lost "building things"; projects lost Digital Me; Opulence lost its services). k=1 answered "What projects have you built?" with "I don't know", and its career-goals reply was dropped by the sentence check. No answer at any k contained a made-up claim that reached the visitor.
+- **Total time barely changes:** writing the reply (about 6 s for 23–26 tokens) costs more than reading the facts, so fewer facts only moves the first token.
+- Several k=3 answers carried an unrelated third fact (e.g. `interests-travel` for "Where did you study?", "What are you doing currently?" and career goals). Dropping only those would keep content and save some prompt reading; not tried yet.
+- k left at 3; no code changed. The owner chose to keep k=3 and move on to conversation memory.
+
+### Conversation memory (P1.T5)
+- **Baseline:** 16 follow-up cases (previous question → follow-up). Today's retrieval: 9/16. Always joining the previous question: 14/16, but "How much do you charge?" then picked up Digital Me facts.
+- **Built** `backend/app/brain/memory.py`: `Conversation` keeps the last 3 turns that reached the model (question, facts given, reply shown) in RAM, one per WebSocket connection. `retrieve(previous=...)` retries a question that finds nothing and refers back, joining each earlier question newest first. Earlier turns go into the prompt unchanged; their facts count as sources for the sentence check. `POST /chat` stays stateless.
+- **Eval:** new follow-up group, 16/17 (only miss: "And Django?"). Other groups unchanged: answerable 40/40, refusal 8/10, privacy 4/4, owner 3/3. Retrieval median 126 ms, max 337 ms (70 ms median earlier in the session; follow-ups run up to 3 searches). 27 unit tests pass (4 new).
+- **Cost, two 4-turn conversations, one run each:** prompt grew from about 400 to up to 950 tokens with 3 remembered turns. Prompt reading versus the same turn without history: median about +0.7 s (−1.2 to +1.4 s), because Ollama reuses the cached earlier turns.
+- **Live over `/ws/chat`** (server restarted on this code): "Tell me about Opulence" → "What tech did you use for it?" → "Is it live?" ("Yes, Opulence is currently deployed on Render.") → "What can the admin do?" all correct. "Who is it for?" after BalaGuruAI correct; "How much do you charge?" still gets the fallback. "And before that?" after "Where did you study?" gave the Intermediate school. **Wrong:** "What was your CGPA there?" → "SSC… with 96.1 percent".
+- Live first-sentence times 7.9–27.1 s with WSL at 34 MB free and 527 MB swap; not comparable to the controlled measurement above.
+- "Anything else?" after hobbies fell back: the same three interest facts came back and the reply was dropped by the sentence check (`interests-food` wasn't among them).

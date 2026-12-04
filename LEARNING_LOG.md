@@ -99,3 +99,11 @@ Takeaways:
 - **Canary tokens:** a random secret string placed in the system prompt. If it ever shows up in an output, the prompt has leaked, so block the response and log it.
 - **Rate limiting:** per-IP token buckets on the public endpoints.
 - **Authorization through metadata filters:** keep private facts out of Presentation Mode with `where={"visibility": "public"}` at query time, not only with prompt instructions.
+
+## 7. Conversation memory (L1) ✅ (2026-12-04)
+- **Follow-ups name nothing.** "Is it live?" retrieves no fact on its own (9/16 follow-up cases passed before memory). Joining the previous question fixes most of them, but joining *always* drags the old topic into unrelated questions ("How much do you charge?" picked up Digital Me). So the join only happens when the question alone finds nothing **and** refers back (it, that, else, "and…").
+- **Chains of follow-ups:** after "Tell me about Opulence" → "What tech did you use for it?", the question "Is it live?" joined to the *last* question still named nothing. Try each earlier question, newest first.
+- **History is cheap when the prefix stays identical.** Earlier turns are resent exactly as they were (same facts, the filtered reply), so Ollama's cache covers them; prompt reading grew by a median of about 0.7 s even though the prompt doubled (400 → 950 tokens). Cache reuse is per Ollama slot, so several visitors at once would push each other's conversations out.
+- **More facts in view weakens the word-overlap check.** "What was your CGPA there?" got "SSC… with 96.1 percent": 96.1 is the Intermediate score, and it passed because the number appears in a remembered fact.
+- **Fewer facts per question (k) is not a free speed-up.** k=3 → 2 brought the first token from 5.1 to 4.0 s (median) but lost content in 4 of 10 answers; total time didn't drop, because writing the reply costs more than reading the facts.
+- **`pkill -f` matches its own shell** when the pattern is in the same command line, and kills the script running it.

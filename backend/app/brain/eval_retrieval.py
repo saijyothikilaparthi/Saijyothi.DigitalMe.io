@@ -2,7 +2,8 @@
 
 Run:  .venv/bin/python -m backend.app.brain.eval_retrieval [-v]
 
-Exit code is 1 if any case fails. Owner-mode cases are skipped when
+Exit code is 1 if any case fails. Cases with "previous" are follow-ups:
+retrieval is given the question asked just before them. Owner-mode cases are skipped when
 data/persona.private.json is absent (e.g. a fresh clone).
 """
 
@@ -15,6 +16,12 @@ import time
 from backend.app.brain.rag_engine import DATA_DIR, RAGEngine
 
 CASES_PATH = DATA_DIR / "eval_questions.json"
+
+
+def _earlier(case: dict) -> list[str]:
+    """A follow-up's earlier questions, newest first ("previous" may be one string)."""
+    previous = case.get("previous", [])
+    return [previous] if isinstance(previous, str) else previous
 
 
 def main(verbose: bool = False) -> int:
@@ -33,11 +40,14 @@ def main(verbose: bool = False) -> int:
             skipped += 1
             continue
         t0 = time.perf_counter()
-        chunks = engine.retrieve(case["q"], include_private=owner)
+        chunks = engine.retrieve(case["q"], include_private=owner, previous=_earlier(case))
         timings.append((time.perf_counter() - t0) * 1000)
         got = [c.id for c in chunks]
 
-        if "forbid" in case:
+        if "previous" in case:
+            group = "follow-up"
+            ok = bool(set(got) & set(case["expect"])) if case["expect"] else not got
+        elif "forbid" in case:
             group, ok = "privacy", not set(got) & set(case["forbid"])
         elif owner:
             group, ok = "owner", bool(set(got) & set(case["expect"]))

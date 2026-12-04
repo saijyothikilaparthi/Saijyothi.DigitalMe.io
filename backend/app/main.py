@@ -7,6 +7,8 @@ Endpoints
 - POST /chat     one-shot answer (JSON in, JSON out)
 - WS   /ws/chat  streaming tokens; client sends {"question": "...", "k": 3}
                  server replies {"type":"sources", "links": [...]} -> many {"type":"token"} -> {"type":"done"}
+                 Each connection remembers its last few turns (RAM only), so follow-ups work.
+                 POST /chat is stateless.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError
 
+from backend.app.brain.memory import Conversation
 from backend.app.brain.rag_engine import RAGEngine, RetrievedChunk
 
 
@@ -91,6 +94,8 @@ async def chat(req: ChatRequest) -> ChatResponse:
 async def ws_chat(ws: WebSocket) -> None:
     engine: RAGEngine = ws.app.state.engine
     await ws.accept()
+    # Working memory for this connection only; dropped when the socket closes.
+    conversation = Conversation()
     try:
         while True:
             try:
@@ -100,7 +105,7 @@ async def ws_chat(ws: WebSocket) -> None:
                 continue
 
             t0 = time.perf_counter()
-            chunks = await engine.aretrieve(req.question, req.k)
+            chunks = await engine.aretrieve(req.question, req.k, previous=conversation.questions())
             await ws.send_json(
                 {
                     "type": "sources",
@@ -110,7 +115,7 @@ async def ws_chat(ws: WebSocket) -> None:
             )
 
             ttft = None
-            async for tok in engine.astream(req.question, chunks):
+            async for tok in engine.astream(req.question, chunks, conversation):
                 if ttft is None:
                     ttft = time.perf_counter() - t0
                 await ws.send_json({"type": "token", "text": tok})

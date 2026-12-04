@@ -27,6 +27,7 @@ import ollama
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
+from backend.app.brain.memory import Conversation, is_follow_up
 from backend.app.brain.questions import is_introduction, names_unlisted_skill
 from backend.app.brain.small_talk import small_talk_reply
 from backend.app.guardrails.grounding import SentenceFilter
@@ -156,14 +157,31 @@ class RAGEngine:
 
     # ---------- retrieval ----------
 
-    def retrieve(self, query: str, k: int = 3, include_private: bool = False) -> list[RetrievedChunk]:
+    def retrieve(
+        self, query: str, k: int = 3, include_private: bool = False, previous: list[str] | None = None
+    ) -> list[RetrievedChunk]:
         """Hybrid top-k. A fact qualifies by vector distance (<= MAX_DISTANCE) or by a
         keyword match; qualifiers are ordered by reciprocal rank fusion of both rankings.
         Private facts are excluded at the database level, for both searches, unless
-        include_private=True (Campaigning Mode only)."""
+        include_private=True (Campaigning Mode only).
+
+        `previous` holds the conversation's earlier questions, newest first. If nothing
+        matches and the query refers back ("Is it live?"), the search is repeated with
+        each earlier question joined on until one matches. A query refused on purpose
+        (small talk, an unlisted skill) is not retried."""
         query = clean_input(query)
+        found = self._search(query, k, include_private)
+        if found == [] and is_follow_up(query):
+            for earlier in previous or []:
+                found = self._search(f"{clean_input(earlier)} {query}", k, include_private)
+                if found != []:
+                    break
+        return found or []
+
+    def _search(self, query: str, k: int, include_private: bool) -> list[RetrievedChunk] | None:
+        """One hybrid search. None means refused on purpose; [] means nothing matched."""
         if not query or self._small_talk(query):
-            return []
+            return None
         where = None if include_private else {"visibility": "public"}
         count = len(self.collection.get(where=where, include=[])["ids"])
         if count == 0:
@@ -178,7 +196,7 @@ class RAGEngine:
         }
         # Checked against visible facts only, so public mode learns nothing from private ones.
         if names_unlisted_skill(query, [c.text for c in ranked.values()]):
-            return []
+            return None
         if is_introduction(query):
             about = self.collection.get(where={"category": "about"}, include=[])["ids"]
             order = [f["id"] for f in self.persona.get("core_facts", [])]
@@ -211,10 +229,12 @@ class RAGEngine:
         """When nothing is retrieved the model is not called."""
         return self._small_talk(question) or NO_CONTEXT_REPLY
 
-    def _reply_filter(self, chunks: list[RetrievedChunk]) -> ReplyFilter:
-        # Sources are what the model was given: the facts and who it is. Not the question.
+    def _reply_filter(self, chunks: list[RetrievedChunk], history: Conversation | None = None) -> ReplyFilter:
+        # Sources are what the model was given: the facts (this turn's and the remembered
+        # turns') and who it is. Not the questions.
         identity = self.persona["identity"]
-        return ReplyFilter(self.canary, [c.text for c in chunks] + [identity["name"], identity["title"]])
+        earlier = history.facts() if history else []
+        return ReplyFilter(self.canary, [c.text for c in chunks] + earlier + [identity["name"], identity["title"]])
 
     def _build_system_prompt(self) -> str:
         """Static per process, so Ollama's prompt cache can reuse it."""
@@ -241,12 +261,22 @@ class RAGEngine:
             "Answer: I enjoy playing chess on weekends."
         )
 
-    def build_messages(self, question: str, chunks: list[RetrievedChunk]) -> list[dict]:
-        context = "\n".join(f"- {c.text}" for c in chunks) or "- (no relevant facts found)"
-        return [
-            {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": f"<context>\n{context}\n</context>\n\n{clean_input(question)}"},
-        ]
+    @staticmethod
+    def _user_message(question: str, facts: list[str] | tuple[str, ...]) -> dict:
+        context = "\n".join(f"- {f}" for f in facts) or "- (no relevant facts found)"
+        return {"role": "user", "content": f"<context>\n{context}\n</context>\n\n{clean_input(question)}"}
+
+    def build_messages(
+        self, question: str, chunks: list[RetrievedChunk], history: Conversation | None = None
+    ) -> list[dict]:
+        """System prompt, earlier turns exactly as they were sent (so Ollama can reuse its
+        cached prefix), then this turn. Earlier replies are the filtered ones the visitor saw."""
+        messages = [{"role": "system", "content": self.system_prompt}]
+        for turn in history.turns if history else []:
+            messages.append(self._user_message(turn.question, turn.facts))
+            messages.append({"role": "assistant", "content": turn.reply})
+        messages.append(self._user_message(question, [c.text for c in chunks]))
+        return messages
 
     # ---------- generation (sync: CLI / scripts) ----------
 
@@ -279,29 +309,40 @@ class RAGEngine:
 
     # ---------- generation (async: FastAPI) ----------
 
-    async def aretrieve(self, query: str, k: int = 3, include_private: bool = False) -> list[RetrievedChunk]:
+    async def aretrieve(
+        self, query: str, k: int = 3, include_private: bool = False, previous: list[str] | None = None
+    ) -> list[RetrievedChunk]:
         # Chroma is synchronous; run it off the event loop.
-        return await asyncio.to_thread(self.retrieve, query, k, include_private)
+        return await asyncio.to_thread(self.retrieve, query, k, include_private, previous)
 
-    async def astream(self, question: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
+    async def astream(
+        self, question: str, chunks: list[RetrievedChunk], history: Conversation | None = None
+    ) -> AsyncIterator[str]:
+        """Streams the reply. With `history`, earlier turns go into the prompt and this
+        turn is remembered afterwards, unless the reply was blocked or fully dropped."""
         if not chunks:
             yield self._reply_without_facts(question)
             return
         stream = await self.allm.chat(
             model=self.model,
-            messages=self.build_messages(question, chunks),
+            messages=self.build_messages(question, chunks, history),
             options=LLM_OPTIONS,
             keep_alive=KEEP_ALIVE,
             stream=True,
         )
-        out = self._reply_filter(chunks)
+        out = self._reply_filter(chunks, history)
+        shown: list[str] = []
         async for part in stream:
             if safe := out.feed(part.message.content or ""):
+                shown.append(safe)
                 yield safe
             if out.leaked:
                 return
         if rest := out.flush():
+            shown.append(rest)
             yield rest
+        if history is not None and out.sentences.kept:
+            history.add(clean_input(question), [c.text for c in chunks], "".join(shown))
 
     async def awarmup(self) -> None:
         """Load the model and cache the system-prompt prefix before the first real request."""
