@@ -34,6 +34,13 @@
     {"q": "What is BalaGuruAI?", "expect": ["proj-balaguru-overview", "proj-balaguru-features"]},
     {"q": "What is Digital Me?", "expect": ["proj-digitalme"]},
 
+    {"q": "How did you start coding?", "expect": ["coding-start"]},
+    {"q": "How did you learn programming?", "expect": ["coding-start"]},
+    {"q": "Why should we hire you?", "expect": ["hire-01"]},
+    {"q": "Why should I hire you?", "expect": ["hire-01"]},
+    {"q": "What role are you looking for?", "expect": ["role-01"]},
+    {"q": "What kind of job do you want?", "expect": ["role-01"]},
+    {"q": "Are you interested in a forward deployed engineer role?", "expect": ["role-01"]},
     {"q": "What is your favourite food?", "expect": ["interests-food"]},
     {"q": "Do you know Kubernetes?", "expect": []},
     {"q": "What salary do you expect?", "expect": []},

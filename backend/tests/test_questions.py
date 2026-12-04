@@ -1,6 +1,6 @@
 import unittest
 
-from backend.app.brain.questions import is_introduction
+from backend.app.brain.questions import fixed_answer_id, is_introduction
 
 
 class Introductions(unittest.TestCase):
@@ -11,6 +11,31 @@ class Introductions(unittest.TestCase):
     def test_other_questions_are_not_introductions(self):
         for q in ["introduce my self", "Tell me about your projects", "introduce your team"]:
             self.assertFalse(is_introduction(q), q)
+
+
+class FixedAnswers(unittest.TestCase):
+    FACTS = {
+        "hire-01": "You should hire me because ...",
+        "role-01": "I'm looking for a job as an AI-native developer or a Forward Deployed Engineer.",
+    }
+
+    def test_hire_questions(self):
+        for q in ["Why should we hire you?", "why should I hire you", "Why should a company hire you over others?",
+                  "What makes you a good fit?", "Why would we choose you?"]:
+            self.assertEqual(fixed_answer_id(q, self.FACTS), "hire-01", q)
+
+    def test_role_questions(self):
+        for q in ["What role are you looking for?", "What kind of job do you want?", "What roles are you interested in?",
+                  "Are you interested in a forward deployed engineer role?", "Are you open to AI-native developer jobs?"]:
+            self.assertEqual(fixed_answer_id(q, self.FACTS), "role-01", q)
+
+    def test_other_questions(self):
+        for q in ["Are you interested in a data scientist role?", "Do you want to work in sales?",
+                  "What are your career goals?", "Who should hire me?", "Tell me about your job at AI Karyashala"]:
+            self.assertIsNone(fixed_answer_id(q, self.FACTS), q)
+
+    def test_needs_the_fact(self):
+        self.assertIsNone(fixed_answer_id("Why should we hire you?", {}))
 
 
 if __name__ == "__main__":

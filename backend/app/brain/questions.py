@@ -3,6 +3,9 @@
 - Skill questions: llama3.2:3b turns a near match into a claim (a React.js fact
   becomes "I know React Native"), so the named skill must be written in a fact.
 - Introductions: "Tell me about yourself" is not close to any single fact.
+- Fixed answers: for "Why should we hire you?" and "What role do you want?" the
+  owner approved exact wording, but the model rewrites it and the sentence check
+  then drops the rewrite. These questions get the fact's text verbatim.
 
 Both work on fixed phrasings only. Other wordings fall through to normal retrieval.
 """
@@ -33,6 +36,42 @@ _FILLER = set(
 _TRAILING = re.compile(r"\s+\b(?:in|for|on|at|before|with|to)\b.*$", re.IGNORECASE)
 # Keys are written as they look after plural stripping ("postgres" -> "postgre").
 _ALIASES = {"postgre": "postgresql", "js": "javascript", "reactj": "react", "rest": "restful"}
+
+
+_HIRE = re.compile(
+    r"\bwhy (?:should|would|must) (?:we|i|they|anyone|someone|a company|companies|an employer) "
+    r"(?:hire|choose|pick|select) you\b"
+    r"|\bwhy (?:are|would) you (?:be )?(?:a good fit|the right (?:person|candidate|fit)|a good hire)\b"
+    r"|\bwhat makes you (?:a good fit|a good hire|the right (?:person|candidate))\b",
+    re.IGNORECASE,
+)
+_ROLE = re.compile(
+    r"\bwhat (?:kind of |type of |sort of )?(?:roles?|jobs?|positions?) (?:are|do|would) you "
+    r"(?:looking for|want|seeking|prefer|interested in|like)\b"
+    r"|\bwhat (?:roles?|jobs?|positions?) (?:are you|you are) (?:looking for|seeking|interested in)\b",
+    re.IGNORECASE,
+)
+# "Are you interested in a <X> role?": fixed only if <X> is in the role fact.
+_ROLE_NAMED = re.compile(
+    r"\b(?:are you|would you be) (?:interested in|open to|looking for) (?:a |an |the )?(?P<what>[^?.!]+?)\s+"
+    r"(?:roles?|jobs?|positions?)\b",
+    re.IGNORECASE,
+)
+
+
+def fixed_answer_id(question: str, facts: dict[str, str]) -> str | None:
+    """The id of the fact to give verbatim for this question, if it is one of the
+    fixed-answer questions and that fact is visible."""
+    if _HIRE.search(question):
+        fact_id = "hire-01"
+    elif _ROLE.search(question):
+        fact_id = "role-01"
+    elif (named := _ROLE_NAMED.search(question)) and "role-01" in facts:
+        phrase = " ".join(_words(named["what"]))
+        fact_id = "role-01" if phrase and f" {phrase} " in f" {' '.join(_words(facts['role-01']))} " else None
+    else:
+        fact_id = None
+    return fact_id if fact_id in facts else None
 
 
 def _words(text: str) -> list[str]:

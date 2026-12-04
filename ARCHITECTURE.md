@@ -30,7 +30,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 1. The browser streams mic audio to `/ws/talk`.
 2. Faster-Whisper produces partial transcripts and a final transcript when the speaker pauses (end-of-speech detection).
 3. Input cleaning ✅: Unicode normalization, invisible characters and typed `<context>` tags removed (`clean_input`). A classifier-based check of the transcript is 📐.
-4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k. If nothing qualifies and the question refers back (`is_follow_up`: "it", "that", "else", "and…", "what about…"), the search is repeated with each remembered question joined on, newest first (`memory.py`). Two code checks run first (`questions.py`): a skill question naming something no visible fact mentions retrieves nothing, and an introduction request returns the "about" facts.
+4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k. If nothing qualifies and the question refers back (`is_follow_up`: "it", "that", "else", "and…", "what about…"), the search is repeated with each remembered question joined on, newest first (`memory.py`). Code checks run first (`questions.py`): a skill question naming something no visible fact mentions retrieves nothing; "Why should we hire you?" and "What role do you want?" phrasings return one fact whose text is sent verbatim with no LLM call (owner-approved wording); an introduction request returns the "about" facts.
 5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama), then the remembered turns exactly as they were sent (each user message with its own `<context>`, then the reply the visitor saw), then a user message holding `<context>` and the question. Keeping earlier turns byte-identical lets Ollama reuse the cached prefix.
 6. A sentence splitter groups tokens into sentences, and each sentence goes to TTS as soon as it's complete.
 7. TTS audio chunks go (a) to the browser and (b) through ngrok to Colab.
@@ -53,7 +53,7 @@ Every reply passes through `LeakGuard` ✅, which blocks the canary placed at th
 |---|---|---|---|---|
 | L1 Working | Current conversation turns | `Conversation` in `memory.py`: last 3 turns that reached the model, per WebSocket connection, RAM only | One connection | ✅ |
 | L2 Episodic | Summaries of past sessions, reflections, goals | ChromaDB collection `episodic` (Campaigning only) | Persistent | 📐 |
-| L3 Semantic | Facts: skills, projects, resume, docs | ChromaDB collection `knowledge_base`, each fact tagged `visibility: public/private` | Persistent | ✅ (persona facts: 34 public + 4 private) |
+| L3 Semantic | Facts: skills, projects, resume, docs | ChromaDB collection `knowledge_base`, each fact tagged `visibility: public/private` | Persistent | ✅ (persona facts: 37 public + 4 private) |
 | L4 Identity | Who the twin is, voice and tone rules | `data/persona.json` → system prompt | Versioned in git | ✅ |
 
 ### Public vs private facts ✅
@@ -95,7 +95,7 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/brain/rag_engine.py` | `RAGEngine`: ingest public + private facts (skips TODO facts, deletes stale ones), visibility-filtered retrieve, grounding gate, sync + async generation, warmup |
 | `backend/app/brain/keyword.py` | BM25 keyword search used by `retrieve()` |
 | `backend/app/brain/memory.py` | L1 working memory (`Conversation`) and follow-up detection |
-| `backend/app/brain/questions.py` | Skill-claim and introduction checks used by `retrieve()` |
+| `backend/app/brain/questions.py` | Skill-claim, introduction and fixed-answer (hire, role) checks used by `retrieve()` |
 | `backend/app/guardrails/security.py` | Input cleaning, canary, streaming leak guard |
 | `backend/app/guardrails/grounding.py` | Drops reply sentences not supported by the retrieved facts |
 | `backend/tests/` | Unit tests |

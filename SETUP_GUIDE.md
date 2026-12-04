@@ -46,6 +46,8 @@ The leak-detection marker is generated once and saved to `data/.canary` (gitigno
   {"core_facts": [{"id": "family-parents", "category": "family", "text": "My mother's name is ..."}]}
   ```
 - **Writing facts that retrieve well:** one topic per fact, first person, and use the words people actually ask with ("You can contact me on LinkedIn at…" matches "How can I contact you?" better than "My LinkedIn is…").
+- **Watch for keyword clashes:** a distinctive word can pull a fact into unrelated questions ("live on Render" matched "Is it live?"; "end-user experience" matched "work experience"). Run the retrieval eval after every edit.
+- `hire-01` and `role-01` are given verbatim for hire and role questions, so edit their text exactly as you want it said.
 - A fact may carry `"links": [{"label": "...", "url": "..."}]`. They are returned beside the answer whenever that fact is retrieved.
 - Rerun the smoke test or restart the API after editing. Ingestion updates facts by id and removes deleted ones, so it's safe to run repeatedly.
 

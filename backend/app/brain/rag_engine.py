@@ -28,7 +28,7 @@ from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
 from backend.app.brain.memory import Conversation, is_follow_up
-from backend.app.brain.questions import is_introduction, names_unlisted_skill
+from backend.app.brain.questions import fixed_answer_id, is_introduction, names_unlisted_skill
 from backend.app.brain.small_talk import small_talk_reply
 from backend.app.guardrails.grounding import SentenceFilter
 from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, load_canary
@@ -197,6 +197,8 @@ class RAGEngine:
         # Checked against visible facts only, so public mode learns nothing from private ones.
         if names_unlisted_skill(query, [c.text for c in ranked.values()]):
             return None
+        if (fixed := fixed_answer_id(query, {i: c.text for i, c in ranked.items()})) is not None:
+            return [ranked[fixed]]
         if is_introduction(query):
             about = self.collection.get(where={"category": "about"}, include=[])["ids"]
             order = [f["id"] for f in self.persona.get("core_facts", [])]
@@ -224,6 +226,12 @@ class RAGEngine:
 
     def _small_talk(self, message: str) -> str | None:
         return small_talk_reply(clean_input(message), self.persona["identity"]["name"])
+
+    def _fixed_reply(self, question: str, chunks: list[RetrievedChunk]) -> str | None:
+        """The owner-approved wording, verbatim, for the fixed-answer questions."""
+        if len(chunks) == 1 and fixed_answer_id(clean_input(question), {chunks[0].id: chunks[0].text}):
+            return chunks[0].text
+        return None
 
     def _reply_without_facts(self, question: str) -> str:
         """When nothing is retrieved the model is not called."""
@@ -284,6 +292,8 @@ class RAGEngine:
         chunks = self.retrieve(question, k)
         if not chunks:
             return self._reply_without_facts(question)
+        if fixed := self._fixed_reply(question, chunks):
+            return fixed
         msgs = self.build_messages(question, chunks)
         resp = self.llm.chat(model=self.model, messages=msgs, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE)
         out = self._reply_filter(chunks)
@@ -294,6 +304,9 @@ class RAGEngine:
         chunks = self.retrieve(question, k)
         if not chunks:
             yield self._reply_without_facts(question)
+            return
+        if fixed := self._fixed_reply(question, chunks):
+            yield fixed
             return
         msgs = self.build_messages(question, chunks)
         out = self._reply_filter(chunks)
@@ -322,6 +335,11 @@ class RAGEngine:
         turn is remembered afterwards, unless the reply was blocked or fully dropped."""
         if not chunks:
             yield self._reply_without_facts(question)
+            return
+        if fixed := self._fixed_reply(question, chunks):
+            if history is not None:
+                history.add(clean_input(question), [c.text for c in chunks], fixed)
+            yield fixed
             return
         stream = await self.allm.chat(
             model=self.model,

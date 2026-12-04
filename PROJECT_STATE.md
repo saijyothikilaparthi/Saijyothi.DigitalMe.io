@@ -28,7 +28,7 @@ _Last updated: 2026-12-04_
 2. ~~Conversation memory~~ done 2026-12-04 (not committed yet).
 3. Phase 2 (voice): streaming STT with Faster-Whisper, then TTS. Check RAM first: with the API server and the model loaded, WSL had 34 MB free and 527 MB in swap. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
 
-**Waiting on the owner:** how they started coding; "Why should we hire you?"; what role they want; whether `multilingual-reading-writing-tutor` is BalaGuruAI.
+**Waiting on the owner:** a larger WSL memory limit (`.wslconfig`, then `free -m`) before Phase 2; a short voice recording for cloning later; optionally the resume and project READMEs for chunked ingestion.
 
 ## Today's progress (2026-12-03)
 - **Retrieval:** hybrid search, a repeatable eval, and one reused embedding model (median 345 → 83 ms).
@@ -64,6 +64,8 @@ _Last updated: 2026-12-04_
 | `5cdf2fe` | feat: clean visitor input and block system prompt leaks | ✅ |
 | `be5ca8f` | fix: drop reply sentences not supported by the facts | ✅ |
 | `a1a3c53` | perf: keep the leak marker between restarts | ✅ |
+| `bd6a6e6` | feat: reply to greetings and add collaboration facts | ✅ |
+| `ed3c39c` | feat: remember recent turns so follow-up questions work | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -100,10 +102,10 @@ _Last updated: 2026-12-04_
 - **Ollama's prompt cache is shared:** several visitors at once would push each other's conversations out of the cache, so memory's low cost holds for one conversation at a time.
 - **RAM is the limit:** with the API server and the model loaded, WSL had 34 MB free and 527 MB in swap; live first sentences took 7.9–27.1 s.
 - **The sentence check is word overlap, not fact checking:** a false statement built from words in the facts still passes (e.g. "two projects"). It can also drop harmless rephrasing: "How do you learn new things?" lost both sentences.
-- **No facts answer "Why should we hire you?" or "What kind of role are you looking for?"**, so both get the fallback.
+- **Fixed answers only cover anticipated phrasings** of the hire and role questions; other wordings go to the model, which tends to rewrite the pitch and then fall back.
+- **A vague follow-up can match an unrelated fact:** "Tell me more about it" after the hire answer retrieved `contact-email`, so the follow-up retry (which only runs when nothing matches) never happened.
 - **The sentence check delays the first text** until a sentence is complete: 3.0–12.6 s on 11 warm fresh questions.
 - **The leak guard only catches the exact marker.** A paraphrased or partial recital of the instructions would get through.
-- **BalaGuruAI:** not confirmed whether `multilingual-reading-writing-tutor` is this project; no links added for it or for Digital Me.
 - **Opulence live site took 85 s to load** on first request (probably Render's free plan waking).
 - **Embellishment:** much reduced after the reframe, but the 3B model can still add details not in context (seen earlier: "JavaScript", "Rust"). Options: a post-check for words not in the context, more examples, or a larger model on the Colab GPU.
 - **`MAX_DISTANCE = 0.7` is provisional:** true and false vector matches overlap (about 0.64–0.70), so it was left unchanged rather than tuned to the eval set.
@@ -223,3 +225,10 @@ _Last updated: 2026-12-04_
 - **Live over `/ws/chat`** (server restarted on this code): "Tell me about Opulence" → "What tech did you use for it?" → "Is it live?" ("Yes, Opulence is currently deployed on Render.") → "What can the admin do?" all correct. "Who is it for?" after BalaGuruAI correct; "How much do you charge?" still gets the fallback. "And before that?" after "Where did you study?" gave the Intermediate school. **Wrong:** "What was your CGPA there?" → "SSC… with 96.1 percent".
 - Live first-sentence times 7.9–27.1 s with WSL at 34 MB free and 527 MB swap; not comparable to the controlled measurement above.
 - "Anything else?" after hobbies fell back: the same three interest facts came back and the reply was dropped by the sentence check (`interests-food` wasn't among them).
+
+### Owner's answers and fixed replies
+- The owner answered the open questions. New public facts: `coding-start` (how they started coding, their words lightly edited), `role-01` (AI-native developer or Forward Deployed Engineer) and `hire-01` (drafted from existing facts only, approved by the owner with "deployed on Render" removed). The owner confirmed `multilingual-reading-writing-tutor` is BalaGuruAI: its GitHub link and the Digital Me repo link were added (both public, checked). 37 public + 4 private facts.
+- Keyword clashes found by the eval and fixed by rewording: "live on Render" caught "Is it live?", and "end-user experience" matched "work experience". "learned programming" added so "How did you learn programming?" matches.
+- **The model rewrote the approved pitch** ("great fit… methodical… complex issues"), the sentence check dropped every sentence, and the visitor got the fallback. Same for "Are you interested in a forward deployed engineer role?". Distances don't separate these questions from others ("Do you want to work in sales?" 0.588 vs hire questions 0.46–0.55), so a cutoff was not used.
+- **Owner's decision:** pattern-matched hire and role questions get the fact text verbatim, without the LLM (`fixed_answer_id` in `questions.py`). A named role ("a data scientist role?") only matches if it is in the role fact. Measured 0.08 s per reply; "data scientist role?" went to the model ("I don't know.").
+- Eval: answerable 47/47 (7 new cases), refusal 8/10, privacy 4/4, owner 3/3, follow-up 16/17; retrieval median 96 ms. 31 unit tests pass (4 new).
