@@ -74,9 +74,16 @@ Takeaways:
 
 ---
 
-## 3. Streaming STT: Faster-Whisper 📖 (Phase 2)
+## 3. Streaming STT: Faster-Whisper 🚧 (Phase 2)
 - A CTranslate2 reimplementation of OpenAI Whisper. With **int8 quantization** it runs efficiently on CPU, trading a little accuracy for a lot of speed.
 - Whisper is not natively streaming. Real-time setups feed short overlapping audio windows and use **voice activity detection (VAD)** to detect when the speaker has finished. End-of-speech detection is a big part of perceived latency.
+- **Whisper's cost is almost fixed per call.** The encoder always processes a 30-second window (shorter audio is padded), so a 3.2 s question took 85–90% as long as an 11 s clip (`tiny.en` 533 vs 609 ms, `base.en` 872 vs 1030 ms). Re-running Whisper for partial transcripts while someone talks costs that full price each time.
+- **More CPU threads didn't help:** on the i5-1235U, 2–6 threads were about equal and 8–12 were slower (`base.en` 930 ms at 4 threads, 1293 ms at 12). The efficiency cores and memory bandwidth are the limit.
+- **A clean test clip doesn't separate the models:** `tiny.en`, `base.en` and `small.en` all transcribed the JFK sample word-perfectly. Accented, casual questions are what will separate them.
+- **faster-whisper's Silero wrapper can't stream:** it resets the model's memory on every call. For 32 ms frames, call the bundled ONNX model directly and carry `h`, `c` and the last 64 samples between frames.
+- **Speech scores wobble, so the start needs two thresholds as well as the end.** JFK's "ask" scored 0.38–0.61 frame to frame; requiring 0.5 on 8 frames in a row never fired, the start landed on "not", and "ask" fell outside the 300 ms pre-roll. Opening at 0.5 and staying open down to 0.35 kept it.
+- **The silence length trades speed for cutting people off.** At 500 ms the 11 s JFK clip split into 4 utterances at its dramatic pauses; at 800 ms, 3. Each extra 100 ms waited adds 100 ms to every reply.
+- **PyAV 19 broke `faster_whisper.decode_audio`** (`metadata_errors` argument removed). Live audio arrives as raw PCM, so decoding files only matters for tests; ffmpeg does it instead.
 
 ## 4. TTS and voice cloning 📖 (Phase 2)
 - **Kokoro-82M:** a small, fast TTS model, suited to low latency on CPU, with fixed voices.

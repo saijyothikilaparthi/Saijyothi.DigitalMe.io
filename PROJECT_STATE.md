@@ -3,7 +3,7 @@
 _Last updated: 2026-12-04_
 
 ## Current phase
-**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2, 2b, 4 and 5 (conversation memory) done. Task 3 in progress: only chunked ingestion of long documents is left.
+**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2, 2b, 4 and 5 (conversation memory) done. Task 3 in progress: only chunked ingestion of long documents is left. **Phase 2 (voice) started:** STT model benchmark and end-of-speech detection done, not wired into the API yet.
 
 ## Roadmap
 - [x] **P1.T1** Python venv + baseline deps, persona schema, `RAGEngine` (ChromaDB + Ollama)
@@ -20,15 +20,21 @@ _Last updated: 2026-12-04_
 - [x] **P1.T4** Input canonicalization and a canary check on replies (random token saved in `data/.canary`; `CANARY_TOKEN` overrides)
 - [x] **P1.T5** Conversation memory (L1): last 3 turns per WebSocket connection, follow-up retrieval
 - [ ] **Phase 2** Streaming STT (Faster-Whisper int8) + TTS (Kokoro-82M / F5-TTS)
+  - [x] RAM raised (WSL 4.9 GB + 4 GB swap, confirmed 2026-12-04)
+  - [x] `Transcriber` + model benchmark (`backend/app/voice/stt.py`)
+  - [ ] Choose the model on the owner's own spoken questions (`base.en` provisional)
+  - [x] End-of-speech detection (`backend/app/voice/vad.py`)
+  - [ ] `WS /ws/talk` endpoint: 16 kHz PCM in, transcript to the brain, reply out
+  - [ ] TTS
 - [ ] **Phase 3** Colab T4 avatar renderer (MuseTalk 1.5) over an ngrok WebSocket
-- [ ] **Phase 4** Presentation vs Campaigning modes, guardrails, JWT auth, Next.js frontend
+- [ ] **Phase 4** Public (Presentation) mode, guardrails, Next.js frontend. **Campaigning Mode (owner's private chat, JWT, episodic memory, goals) is set aside** (owner's decision, 2026-12-04); private facts stay filtered out of every endpoint.
 
 ## Next action
 1. **Reply speed:** measured on 2026-12-04 (see session log). A lower fixed k is faster but loses answer content, so k stays at 3 (owner's decision, 2026-12-04). Dropping only weak extra facts is noted as an idea, not planned.
-2. ~~Conversation memory~~ done 2026-12-04 (not committed yet).
-3. Phase 2 (voice): streaming STT with Faster-Whisper, then TTS. Check RAM first: with the API server and the model loaded, WSL had 34 MB free and 527 MB in swap. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
+2. ~~Conversation memory~~ done and committed 2026-12-04 (`ed3c39c`).
+3. Phase 2 (voice), in progress. STT is benchmarked (see session log). End-of-speech detection is built. Next: a `/ws/talk` endpoint (PCM in → VAD → STT → brain); then pick `tiny.en` or `base.en` and the silence length using the owner's own recorded questions. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
 
-**Waiting on the owner:** a larger WSL memory limit (`.wslconfig`, then `free -m`) before Phase 2; a short voice recording for cloning later; optionally the resume and project READMEs for chunked ingestion.
+**Waiting on the owner:** about 10 short recordings of themselves asking visitor-style questions ("Do you know React?", "Tell me about Opulence"), with the exact words, to measure STT accuracy on their accent; a short voice recording for cloning later; optionally the resume and project READMEs for chunked ingestion. The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 
 ## Today's progress (2026-12-03)
 - **Retrieval:** hybrid search, a repeatable eval, and one reused embedding model (median 345 → 83 ms).
@@ -42,7 +48,7 @@ _Last updated: 2026-12-04_
 - The greetings, collaboration facts and this update form the commit after `a1a3c53`.
 
 ## Environment
-- Machine: Intel i5-1235U, WSL2 with 3.8 GB of RAM, CPU only
+- Machine: Intel i5-1235U, WSL2 with 4.9 GB of RAM + 4 GB swap (`.wslconfig`, since 2026-12-04; was 3.8 GB), CPU only
 - Python 3.12.3, venv at `.venv/` (uv); pinned deps in `requirements.txt`
 - Ollama at `localhost:11434`, model `llama3.2:3b`, options fixed in `LLM_OPTIONS` (temp 0.1, num_ctx 2048), `keep_alive` 30m
 - ChromaDB at `data/chroma/` (gitignored), collection `knowledge_base`, cosine distance, `MAX_DISTANCE = 0.7`
@@ -66,6 +72,7 @@ _Last updated: 2026-12-04_
 | `a1a3c53` | perf: keep the leak marker between restarts | ✅ |
 | `bd6a6e6` | feat: reply to greetings and add collaboration facts | ✅ |
 | `ed3c39c` | feat: remember recent turns so follow-up questions work | ✅ |
+| `d3d3bcb` | feat: answer hire and role questions in the owner's words | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -93,6 +100,9 @@ _Last updated: 2026-12-04_
 - Rechecked 5 answers after the reframe: all correct and in character, nothing invented, 3.6–6.1 s total each.
 
 ## Known issues
+- **A pause can split a question:** with 500 ms of silence ending an utterance, the JFK clip's pauses split it into 4 pieces (3 at 800 ms). Not yet checked on conversational questions; the endpoint will need a rule for pieces that arrive close together.
+- **End of speech to text is about 1.5 s:** about 650 ms to detect the end plus about 850 ms for `base.en`.
+- **STT is 3.5–6x over its 150 ms budget:** median 0.53 s (`tiny.en`) to 0.87 s (`base.en`) for a 3.2 s question on this CPU. Small next to the LLM's 5 s first token, but partial transcripts while the visitor speaks would cost the same again for each update.
 - **Overclaiming is only blocked for fixed phrasings** ("Do you know X?", "Have you used X?"). "Tell me about your React Native experience" still reaches the model; it answered honestly in one run.
 - **2 of 10 should-refuse questions still get facts** (salary, work experience).
 - **Retrieval is still over its 30 ms budget:** medians of 45–225 ms across today's later eval runs (was 345 ms).
@@ -232,3 +242,46 @@ _Last updated: 2026-12-04_
 - **The model rewrote the approved pitch** ("great fit… methodical… complex issues"), the sentence check dropped every sentence, and the visitor got the fallback. Same for "Are you interested in a forward deployed engineer role?". Distances don't separate these questions from others ("Do you want to work in sales?" 0.588 vs hire questions 0.46–0.55), so a cutoff was not used.
 - **Owner's decision:** pattern-matched hire and role questions get the fact text verbatim, without the LLM (`fixed_answer_id` in `questions.py`). A named role ("a data scientist role?") only matches if it is in the role fact. Measured 0.08 s per reply; "data scientist role?" went to the model ("I don't know.").
 - Eval: answerable 47/47 (7 new cases), refusal 8/10, privacy 4/4, owner 3/3, follow-up 16/17; retrieval median 96 ms. 31 unit tests pass (4 new).
+
+### Phase 2 start: speech-to-text benchmark
+- The owner restarted WSL: `free -m` shows 4916 MB RAM (4170 MB available at idle) and 4096 MB swap.
+- Installed `faster-whisper==1.2.1` (with `ctranslate2==4.9.1`, `av==19.0.2`). Added `backend/app/voice/stt.py`: `Transcriber` loads one model (CPU, int8, greedy decoding, English) and transcribes a finished utterance; running the module benchmarks models on an audio file. 3 new unit tests (34 pass).
+- `faster_whisper.decode_audio` fails with PyAV 19, so the benchmark decodes files with ffmpeg. Live audio will arrive as raw PCM.
+- Test audio: the public-domain JFK clip from faster-whisper's test data (11.0 s), plus its first 3.2 s. No recording of the owner yet. 5 runs per model, 4 threads, each model in its own process:
+
+| Model | 11 s clip median | 3.2 s clip median | Extra RAM (peak) | Word errors (11 s) |
+|---|---|---|---|---|
+| `tiny.en` | 609 ms | 533 ms | 251–287 MB | 0% |
+| `base.en` | 1030 ms | 872 ms | 331–415 MB | 0% |
+| `small.en` | 3048 ms | 2560 ms | 799–1025 MB | 0% |
+
+- Threads on the 3.2 s clip: `tiny.en` 477–560 ms for 2–8 threads, 791 ms at 12; `base.en` 930–1017 ms for 2–6, 1188–1293 ms for 8–12. Kept at 4.
+- `small.en` is ruled out on speed. `base.en` is the provisional default (`STT_MODEL` overrides it); the clean clip can't tell `tiny.en` from `base.en` on accuracy, so the owner's own recordings will decide.
+- Not done: VAD, the WebSocket endpoint, any live microphone test.
+
+### End-of-speech detection
+- Added `backend/app/voice/vad.py`: `SileroVAD` runs the Silero model bundled with faster-whisper one 32 ms frame at a time, keeping its state (faster-whisper's own wrapper resets it on every call). `EndpointDetector` turns PCM of any chunk size into `start`/`end` events: start after 250 ms of speech with 300 ms of earlier audio kept, end after 500 ms of silence, forced end at 15 s.
+- **Bug found and fixed on real audio:** the first version lost "ask" in "ask not" (transcribed "NOT!"). Its scores wobbled between 0.38 and 0.61, so the start rule (8 frames in a row at 0.5 or more) only fired on "not". The start now stays open down to 0.35, like the end does; the next run gave "ASK NOT!".
+- **JFK clip streamed in 100 ms chunks, `base.en`, after the fix:**
+
+| Silence to end | Utterances | Words lost | STT per utterance |
+|---|---|---|---|
+| 500 ms | 4 | 0 | 832–912 ms |
+| 800 ms | 3 | 0 | 772–907 ms |
+
+- The last word ends at 10.36 s; the end fired at 11.01 s (500 ms setting), about 650 ms later. VAD cost: median 0.09–0.11 ms per 32 ms frame, max 1.6 ms.
+- 8 new unit tests with a fake scorer (42 pass): silence, start/end with pre-roll, ignored blips, wobbly starts, short pauses, chunks split mid-sample, forced end, flush.
+- Not done: the WebSocket endpoint, rules for a question split by a pause, tests on conversational or accented speech, a live microphone.
+
+### Reply speed with the larger RAM (no code changed)
+- 8 real questions (k=3, real prompts, system prompt cached), `llama3.2:3b`, one run per setting, medians:
+
+| Ollama threads | First token | Total | Prompt reading | Writing |
+|---|---|---|---|---|
+| 4 | 4.41 s | 9.11 s | 91.5 tok/s | 6.4 tok/s |
+| **6 (Ollama's default)** | **3.02 s** | **7.43 s** | 134.9 tok/s | 6.8 tok/s |
+| 8 | 3.78 s | 8.58 s | 108.9 tok/s | 6.1 tok/s |
+| 12 | 3.36 s | 10.20 s | 124.0 tok/s | 3.2 tok/s |
+
+- The default is already best, so nothing was changed. First token is down from 5.10 s (measured earlier the same day, when WSL was swapping) to 3.02 s: the extra RAM did that. Model load is still 40–65 s.
+- **Owner's decision:** the private owner chat (Campaigning Mode) is set aside; build the public mode only.

@@ -3,3 +3,6 @@ uvicorn[standard]==0.55.0
 chromadb==1.5.9
 ollama==0.6.4
 pydantic==2.14.4
+faster-whisper==1.2.1
+ctranslate2==4.9.1
+av==19.0.2

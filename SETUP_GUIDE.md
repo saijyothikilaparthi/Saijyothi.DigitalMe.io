@@ -82,8 +82,24 @@ To stop a background server, don't use `pkill -f "uvicorn ..."` from a script wh
 
 Facts whose text starts with `TODO` are **not** loaded. With only placeholders, `/health` shows `"facts": 0` and every answer is the "I don't have that in my knowledge base yet" fallback. That's expected.
 
-## 3. Speech: STT and TTS 📐 (Phase 2)
-Faster-Whisper (int8, CPU) and Kokoro-82M / F5-TTS. Not installed yet.
+## 3. Speech: STT and TTS (Phase 2)
+### 3.1 STT benchmark 🚧 (verified 2026-12-04)
+Faster-Whisper is in `requirements.txt`. `ffmpeg` must be installed (`sudo apt install ffmpeg`): the benchmark uses it to decode audio files.
+```bash
+.venv/bin/python -m backend.app.voice.stt path/to/clip.wav --models tiny.en base.en --runs 5 --reference "expected words"
+```
+- The first run of each model downloads it from Hugging Face to `~/.cache/huggingface/` (`tiny.en` 75 MB, `base.en` 141 MB, `small.en` 464 MB).
+- `STT_MODEL` sets the default model (`base.en`).
+- Don't upgrade or downgrade `av` on its own: `faster_whisper.decode_audio` fails with PyAV 19 (`unexpected keyword argument 'metadata_errors'`), which is why the benchmark decodes with ffmpeg.
+
+End-of-speech detection on a file, streamed in 100 ms chunks like a browser would send (uses the Silero model bundled with faster-whisper; nothing to download):
+```bash
+.venv/bin/python -m backend.app.voice.vad path/to/clip.wav --transcribe --end-silence-ms 500
+```
+It prints when each utterance starts and ends, and with `--transcribe` the text and STT time.
+
+### 3.2 TTS 📐
+Kokoro-82M / F5-TTS. Not installed yet.
 
 ## 4. Avatar GPU on Colab 📐 (Phase 3)
 Colab T4 notebook running MuseTalk 1.5, exposed through an ngrok WebSocket. Put the ngrok auth token in `.env` as `NGROK_AUTHTOKEN` and never commit it.

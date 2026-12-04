@@ -13,7 +13,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
    ▼            │
  ┌──────────────────────────── Local laptop (CPU) ────────────────────────────┐
  │ FastAPI + WebSockets ✅ /health /chat /ws/chat  (backend/app/main.py)      │
- │   ├─ STT: Faster-Whisper int8, streaming 📐                                │
+ │   ├─ STT: Faster-Whisper int8 🚧 (stt.py)                                │
  │   ├─ Brain: RAGEngine ✅  (backend/app/brain/rag_engine.py)                │
  │   │     ├─ ChromaDB (data/chroma, cosine, all-MiniLM-L6-v2) ✅             │
  │   │     └─ Ollama llama3.2:3b (localhost:11434) ✅                         │
@@ -28,7 +28,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 
 ## 3. Request data flow (one spoken turn)
 1. The browser streams mic audio to `/ws/talk`.
-2. Faster-Whisper produces partial transcripts and a final transcript when the speaker pauses (end-of-speech detection).
+2. End-of-speech detection 🚧 (`vad.py`): the audio is cut into 32 ms frames, Silero VAD scores each one, and an utterance starts after 250 ms of speech (with 300 ms of earlier audio kept) and ends after 500 ms of silence (forced at 15 s). Then Faster-Whisper transcribes the whole utterance once 🚧 (`stt.py`). No partial transcripts: each Whisper call costs about the same on this CPU, however short the audio.
 3. Input cleaning ✅: Unicode normalization, invisible characters and typed `<context>` tags removed (`clean_input`). A classifier-based check of the transcript is 📐.
 4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k. If nothing qualifies and the question refers back (`is_follow_up`: "it", "that", "else", "and…", "what about…"), the search is repeated with each remembered question joined on, newest first (`memory.py`). Code checks run first (`questions.py`): a skill question naming something no visible fact mentions retrieves nothing; "Why should we hire you?" and "What role do you want?" phrasings return one fact whose text is sent verbatim with no LLM call (owner-approved wording); an introduction request returns the "about" facts.
 5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama), then the remembered turns exactly as they were sent (each user message with its own `<context>`, then the reply the visitor saw), then a user message holding `<context>` and the question. Keeping earlier turns byte-identical lets Ollama reuse the cached prefix.
@@ -69,7 +69,8 @@ The prompt is assembled as: L4 rules + L3 retrieved facts (+ L2 episodes in Camp
 ## 6. Latency budget: target under 630 ms from end of speech to first avatar frame
 | Stage | Budget | Measured |
 |---|---|---|
-| STT finalization after end of speech | 150 ms | — |
+| End-of-speech detection | — | **about 650 ms** after the last word with a 500 ms silence setting (VAD itself 0.09 ms per 32 ms frame) |
+| STT finalization after end of speech | 150 ms | **median 0.53 s `tiny.en`, 0.87 s `base.en`** on a 3.2 s clip (int8, 4 threads; Whisper always encodes 30 s, so short clips save little) ❌ |
 | Guardrails | 50 ms | — |
 | Retrieval (embed + top-k) | 30 ms | **median 80–83 ms** (one reused embedding model; was 345 ms) ❌ |
 | LLM time to first token | 200 ms | **0.3–3.4 s warm** (was 8.0 s before prompt caching; cold start is absorbed by warmup at server start) ❌ |
@@ -77,7 +78,7 @@ The prompt is assembled as: L4 rules + L3 retrieved facts (+ L2 episodes in Camp
 | Network + first avatar frame | 80 ms | — |
 | **Total** | **630 ms** | — |
 
-The LLM stage is still 1.5–17x over its own budget, and decoding runs at about 3.5–6 tokens/s on this CPU (an i5-1235U with 3.8 GB of RAM available to WSL). See `PROJECT_STATE.md`.
+The LLM stage is still 1.5–17x over its own budget, and decoding runs at about 3.5–6 tokens/s on this CPU (an i5-1235U; WSL now has 4.9 GB of RAM and 4 GB of swap). See `PROJECT_STATE.md`.
 
 ## 7. API (backend/app/main.py) ✅
 | Endpoint | Request | Response |
@@ -98,6 +99,8 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/brain/questions.py` | Skill-claim, introduction and fixed-answer (hire, role) checks used by `retrieve()` |
 | `backend/app/guardrails/security.py` | Input cleaning, canary, streaming leak guard |
 | `backend/app/guardrails/grounding.py` | Drops reply sentences not supported by the retrieved facts |
+| `backend/app/voice/stt.py` | `Transcriber` (Faster-Whisper, CPU int8, one model reused) and an STT benchmark; not wired into the API yet |
+| `backend/app/voice/vad.py` | Streaming Silero VAD (`SileroVAD`) and `EndpointDetector`: PCM stream in, utterance start/end events out; not wired into the API yet |
 | `backend/tests/` | Unit tests |
 | `data/.canary` | Saved leak-detection marker (gitignored) |
 | `backend/app/brain/small_talk.py` | Fixed replies for greetings, thanks, goodbyes and "what can I ask?" |
