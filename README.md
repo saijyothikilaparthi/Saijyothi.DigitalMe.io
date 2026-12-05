@@ -16,7 +16,7 @@ that looks like me and speaks in my voice.
 |---|---|
 | Text chat in a web page, with project links and follow-up questions | ✅ Working |
 | Answers only from my facts, and says so when it doesn't know | ✅ Working |
-| Voice in and voice out through the server | 🚧 Tested with synthetic speech only; no microphone in the web page yet |
+| Talk to it in the web page and hear the reply | 🚧 Works, but audio can start late; tested with synthetic speech only |
 | Cloned voice and avatar | 📐 Not started |
 | Online deployment | 📐 Not started (needs rate limits first) |
 
@@ -26,13 +26,13 @@ that looks like me and speaks in my voice.
 flowchart LR
     V[Visitor] -- types --> W[Web page<br/>Next.js]
     W -- WebSocket --> S[Server<br/>FastAPI]
-    V -. speaks .-> A[Speech to text] -.-> S
+    W -. microphone .-> A[Speech to text] -.-> S
     S --> R[Search the facts<br/>ChromaDB + keywords]
     R -- nothing relevant --> F[Fixed reply]
     R -- up to 3 facts --> M[Language model<br/>Groq]
     M --> C[Safety and fact checks]
     C --> W
-    C -.-> T[Text to speech] -.-> V
+    C -.-> T[Text to speech] -.-> W
 ```
 
 This is **retrieval-augmented generation (RAG)**: find the relevant facts first, then let a language
@@ -73,7 +73,8 @@ npm install
 npm run dev
 ```
 
-Spoken replies need two extra model files; without them the server answers in text.
+Press **Talk** to ask by voice (the browser will ask for the microphone). Spoken replies need two
+extra model files; without them the server answers in text.
 See [SETUP_GUIDE.md](SETUP_GUIDE.md) for that and for troubleshooting.
 
 ## Make it your own twin

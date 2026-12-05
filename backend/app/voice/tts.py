@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import time
 import wave
 from dataclasses import dataclass
@@ -59,9 +60,17 @@ def _load_model(threads: int):
 class Synthesizer:
     """One loaded Kokoro model, reused for every sentence."""
 
-    def __init__(self, voice: str = DEFAULT_VOICE, threads: int = 4, model=None) -> None:
+    def __init__(self, voice: str = DEFAULT_VOICE, threads: int = 4, model=None,
+                 pronunciations: dict[str, str] | None = None) -> None:
         self.voice = voice
+        self.pronunciations = pronunciations or {}  # word -> spelling that sounds right
         self.model = model or _load_model(threads)
+
+    def spoken(self, text: str) -> str:
+        """The text as given to the voice. What visitors read is never changed."""
+        for word, respelling in self.pronunciations.items():
+            text = re.sub(rf"\b{re.escape(word)}\b", lambda _: respelling, text)
+        return text
 
     def synthesize(self, text: str) -> Speech:
         """Speech for one sentence. Text with nothing to say gives empty audio."""
@@ -69,7 +78,7 @@ class Synthesizer:
         pcm = b""
         if any(c.isalnum() for c in text):
             lang = "en-gb" if self.voice.startswith("b") else "en-us"
-            audio, rate = self.model.create(text, voice=self.voice, lang=lang)
+            audio, rate = self.model.create(self.spoken(text), voice=self.voice, lang=lang)
             if rate != SAMPLE_RATE:
                 raise ValueError(f"expected {SAMPLE_RATE} Hz from the model, got {rate}")
             pcm = float_to_pcm16(audio)

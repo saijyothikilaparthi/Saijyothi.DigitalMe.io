@@ -28,6 +28,11 @@ class SynthesizerTest(unittest.TestCase):
         Synthesizer("bf_emma", model=(fake := FakeKokoro())).synthesize("Hello.")
         self.assertEqual(fake.calls[0][2], "en-gb")
 
+    def test_listed_words_are_respelled_for_the_voice_only(self):
+        tts = Synthesizer(model=(fake := FakeKokoro()), pronunciations={"Jyothi": "Joethee"})
+        tts.synthesize("Sai Jyothi, Jyothis.")
+        self.assertEqual(fake.calls[0][0], "Sai Joethee, Jyothis.")
+
     def test_nothing_to_say_skips_the_model(self):
         speech = Synthesizer(model=(fake := FakeKokoro())).synthesize("  ... ")
         self.assertEqual((speech.pcm, fake.calls), (b"", []))

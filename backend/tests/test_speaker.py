@@ -11,6 +11,9 @@ class FakeSynthesizer:
     def __init__(self, voice="af_heart"):
         self.voice, self.calls = voice, []
 
+    def spoken(self, text):
+        return text
+
     def synthesize(self, text):
         self.calls.append(text)
         return Speech(f"{self.voice}:{text}".encode(), 0.0)

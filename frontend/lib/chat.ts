@@ -7,6 +7,7 @@ export type Turn = {
   answer: string;
   links: Link[];
   status: "waiting" | "answering" | "done" | "failed";
+  voiceId?: string; // set for spoken questions: "<mic session>:<server turn number>"
 };
 
 export type ServerEvent =
@@ -30,35 +31,35 @@ export function isOpen(turn: Turn | undefined): boolean {
 /** Apply one server event to the question being answered (the last turn). */
 export function applyEvent(turns: Turn[], event: ServerEvent): Turn[] {
   const last = turns.at(-1);
-  if (!last || !isOpen(last)) return turns;
-  let next: Turn;
+  if (!last || !isOpen(last) || last.voiceId) return turns;
+  const next = applyToTurn(last, event);
+  return next === last ? turns : [...turns.slice(0, -1), next];
+}
+
+/** One server event applied to the turn it belongs to. */
+export function applyToTurn(turn: Turn, event: ServerEvent): Turn {
   switch (event.type) {
     case "sources":
       // Only web links are made clickable.
-      next = { ...last, links: event.links.filter((l) => /^https?:\/\//i.test(l.url)) };
-      break;
+      return { ...turn, links: event.links.filter((l) => /^https?:\/\//i.test(l.url)) };
     case "token":
-      next = { ...last, answer: last.answer + event.text, status: "answering" };
-      break;
+      return { ...turn, answer: turn.answer + event.text, status: "answering" };
     case "done":
-      next = { ...last, status: "done" };
-      break;
+      return { ...turn, status: "done" };
     case "error":
-      next = fail(last);
-      break;
+      return fail(turn);
     default:
-      return turns;
+      return turn;
   }
-  return [...turns.slice(0, -1), next];
 }
 
 /** The connection dropped or the server refused: close the open question. */
 export function failOpenTurn(turns: Turn[]): Turn[] {
   const last = turns.at(-1);
-  return last && isOpen(last) ? [...turns.slice(0, -1), fail(last)] : turns;
+  return last && isOpen(last) && !last.voiceId ? [...turns.slice(0, -1), fail(last)] : turns;
 }
 
-function fail(turn: Turn): Turn {
+export function fail(turn: Turn): Turn {
   // Keep any text already received.
   return { ...turn, answer: turn.answer || FAILED_REPLY, status: "failed" };
 }

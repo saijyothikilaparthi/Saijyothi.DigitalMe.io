@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { applyEvent, failOpenTurn, isOpen, MAX_QUESTION_CHARS, newTurn, type Turn } from "../lib/chat.ts";
+import { useVoice } from "../lib/useVoice.ts";
 
 const BRAIN_URL = process.env.NEXT_PUBLIC_BRAIN_URL ?? "ws://localhost:8000";
 
@@ -13,7 +14,21 @@ export default function Home() {
   const [draft, setDraft] = useState("");
   const socket = useRef<WebSocket | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  const busy = isOpen(turns.at(-1));
+  const voice = useVoice(BRAIN_URL, setTurns);
+  const talking = voice.state !== "off";
+  const busy = talking || isOpen(turns.at(-1));
+  const voiceStatus = {
+    off: voice.problem,
+    starting: "Starting the microphone…",
+    listening: voice.speaking
+      ? "Speaking… (your mic is paused)"
+      : {
+          waiting: "Listening. Ask a question, then pause.",
+          hearing: "Hearing you… press Done if I don't notice you've finished.",
+          thinking: "Got it, thinking…",
+        }[voice.hearing],
+    finishing: "Finishing the answer…",
+  }[voice.state];
 
   useEffect(() => () => socket.current?.close(), []);
   useEffect(() => {
@@ -56,7 +71,7 @@ export default function Home() {
       <header>
         <h1>Sai Jyothi Kilaparthi</h1>
         <p>You&apos;re chatting with my digital twin, an AI that answers from facts about me. It can make mistakes.</p>
-        <p className="notice">Your questions may be processed by an outside AI service (Groq), so don&apos;t type anything private.</p>
+        <p className="notice">Your questions (typed, or spoken and turned into text) may be processed by an outside AI service (Groq), so don&apos;t share anything private.</p>
       </header>
 
       <section aria-live="polite" className="turns">
@@ -92,7 +107,20 @@ export default function Home() {
             ))}
           </div>
         )}
+        <p className="voice-status" role="status">
+          {voiceStatus}
+          {talking && voice.problem && ` ${voice.problem}`}
+        </p>
         <form onSubmit={submit}>
+          <button
+            type="button"
+            className={talking ? "mic on" : "mic"}
+            onClick={talking ? voice.stop : voice.start}
+            disabled={voice.state === "finishing" || (!talking && isOpen(turns.at(-1)))}
+            aria-pressed={talking}
+          >
+            {!talking ? "Talk" : voice.state === "listening" && voice.hearing === "hearing" ? "Done" : "Stop"}
+          </button>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

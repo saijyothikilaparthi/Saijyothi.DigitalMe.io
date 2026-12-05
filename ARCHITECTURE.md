@@ -12,7 +12,7 @@ voice. The goal is a lip-synced avatar speaking in the owner's cloned voice (�
 flowchart TB
     subgraph Browser
       P[Chat page ✅]
-      Mic[Microphone and playback 📐]
+      Mic[Microphone and playback ✅]
     end
     subgraph Laptop[Your machine]
       API[FastAPI ✅]
@@ -36,13 +36,15 @@ flowchart TB
 
 ## 3. How a question is answered
 
-1. **Voice only:** audio (16 kHz mono 16-bit PCM) arrives at `/ws/talk`. `vad.py` scores 32 ms frames;
+1. **Voice only:** the page (`useVoice.ts`) resamples the microphone to 16 kHz mono 16-bit PCM and
+   sends 100 ms pieces to `/ws/talk`. While reply audio plays it sends silence, so the twin doesn't
+   hear itself. `vad.py` scores 32 ms frames;
    an utterance starts after 250 ms of speech (keeping 300 ms before it) and ends after 500 ms of
    silence (forced at 15 s). `stt.py` then transcribes the whole utterance once. `talk.py` rejoins a
    question split by a short pause, holding reply text for up to 1.5 s so it can.
 2. **Cleaning** (`security.py`): Unicode normalization; invisible characters and typed `<context>`
    tags removed.
-3. **Code checks** (`small_talk.py`, `questions.py`): greetings and thanks get fixed replies; a skill
+3. **Code checks** (`small_talk.py`, `questions.py`): the name, greetings and short chat messages get fixed replies; general technical questions get a fixed redirect; a skill
    question naming something no fact mentions retrieves nothing; hire and role questions get the
    owner's approved text, word for word; introductions return the "about" facts.
 4. **Search** (`rag_engine.py`): a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`,
@@ -124,6 +126,10 @@ Speech synthesis is the slowest stage. Measurements of the earlier local model a
 | `backend/app/voice/talk.py` | One voice conversation |
 | `backend/app/companion/` | Placeholders, empty on purpose |
 | `frontend/app/page.tsx` | Chat page |
+| `frontend/lib/useVoice.ts` | Microphone, voice socket and playback |
+| `frontend/lib/audio.ts` | Resampling and audio decoding |
+| `frontend/lib/voice.ts` | Voice events → what the page shows |
+| `frontend/public/mic-worklet.js` | Reads microphone samples on the audio thread |
 | `frontend/lib/chat.ts` | Server events → what the page shows |
 | `data/persona.json` | Identity and public facts |
 | `docs/blueprint/` | First design sketch; **not** what is built |

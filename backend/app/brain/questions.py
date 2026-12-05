@@ -7,7 +7,9 @@
   owner approved exact wording, but the model rewrites it and the sentence check
   then drops the rewrite. These questions get the fact's text verbatim.
 
-Both work on fixed phrasings only. Other wordings fall through to normal retrieval.
+- General technical questions get a fixed redirect.
+
+These work on fixed phrasings only. Other wordings fall through to normal retrieval.
 """
 
 from __future__ import annotations
@@ -36,6 +38,40 @@ _FILLER = set(
 _TRAILING = re.compile(r"\s+\b(?:in|for|on|at|before|with|to)\b.*$", re.IGNORECASE)
 # Keys are written as they look after plural stripping ("postgres" -> "postgre").
 _ALIASES = {"postgre": "postgresql", "js": "javascript", "reactj": "react", "rest": "restful"}
+
+
+# General technical questions ("What are Python strings?"). The twin talks about the
+# owner only (owner's decision), and "I don't know" would read as not knowing Python.
+GENERAL_QUESTION_REPLY = (
+    "I'm here to talk about my work and background, so I don't answer general technical questions here. "
+    "You can ask me how I've used these skills in my projects."
+)
+_DEFINITION = re.compile(
+    r"^\W*(?:(?:can|could|will|would) (?:you|u) )?(?:please )?(?:(?:tell|teach) me )?(?:about )?"
+    r"(?:(?:what(?:'s| is) )?the difference between|what(?:'s| is| are)|explain|define|describe|how (?:do|does))"
+    r"(?:\s+what(?:'s| is| are))?\s+(?P<what>.+?)(?:\s+works?)?(?:\s+please)?(?:\W+(?:sai|jyothi|sai jyothi))?\W*$",
+    re.IGNORECASE,
+)
+# Every word asked about must be in one of these two sets, so that questions about the
+# owner's projects ("What is the database used in Opulence?") are never caught.
+_TECH = set(
+    """python java javascript typescript html css sql react reactjs angular fastapi django flask node nodejs
+    postgres postgresql mysql mongodb supabase git github docker api apis rest restful json jwt http websocket
+    string strings list lists tuple tuples dictionary dictionaries array arrays loop loops function functions
+    class classes object objects decorator decorators generator generators variable variables inheritance
+    polymorphism encapsulation recursion pointer pointers database databases algorithm algorithms oop oops
+    rag llm""".split()
+)
+_LINKING = set("a an the in of and or vs between is are core".split())
+
+
+def is_general_tech_question(question: str) -> bool:
+    """True for a definition-style question made only of technical words."""
+    match = _DEFINITION.match(question)
+    if not match:
+        return False
+    words = re.findall(r"[a-z0-9+#]+", match["what"].lower())
+    return any(w in _TECH for w in words) and all(w in _TECH or w in _LINKING for w in words)
 
 
 # Facts that can be given verbatim.

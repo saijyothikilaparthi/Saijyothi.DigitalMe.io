@@ -57,7 +57,7 @@ header .notice { font-size: 0.85rem; }
 .answer.waiting, .answer.failed { color: var(--muted); }
 .answer ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
 a { color: var(--accent); }
-.end { scroll-margin-bottom: 6rem; } /* keeps the newest message above the input bar */
+.end { scroll-margin-bottom: 8rem; } /* keeps the newest message above the input bar */
 footer { position: sticky; bottom: 0; padding: 0.75rem 0 1rem; background: var(--bg); }
 .suggestions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
 form { display: flex; gap: 0.5rem; }
@@ -72,3 +72,6 @@ input, button {
 input { flex: 1; min-width: 0; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: 0.5; }
+.mic.on { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.voice-status { margin: 0 0 0.4rem; min-height: 0; color: var(--muted); font-size: 0.85rem; }
+.voice-status:empty { display: none; }

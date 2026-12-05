@@ -20,6 +20,28 @@ class SmallTalk(unittest.TestCase):
                   "Do you know React?", "history"]:
             self.assertIsNone(reply(m), m)
 
+    def test_short_chat_messages_get_the_right_reply(self):
+        for expected, messages in {
+            "anything else you'd like": ["okay", "Ok.", "k", "Okay, got it.", "cool", "that's nice", "Hmm", "i see"],
+            "Goodbye": ["see u", "See you.", "see ya later", "okay bye", "ok thanks, bye", "no thanks", "that's all", "take care"],
+            "You're welcome": ["thanks", "okay thank you", "great, thanks so much"],
+            "what would you like": ["yes", "sure please"],
+        }.items():
+            for m in messages:
+                self.assertIn(expected, reply(m) or "", m)
+        for m in ["okay what are your skills", "good projects?", "are you fine with relocation", "see your projects",
+                  "no experience?", "nice, where did you study"]:
+            self.assertIsNone(reply(m), m)
+
+    def test_name_questions_say_the_name(self):
+        for m in ["What is your name?", "what's ur name", "Whats your name", "Tell me your name.",
+                  "May I know your good name?", "Say your full name", "Can you say your name please?",
+                  "What should I call you?", "Hi, what is your name?", "Your name?"]:
+            self.assertEqual(reply(m), "My name is Sai.", m)
+        for m in ["What is my name?", "What is the name of your project?", "What is your college name?",
+                  "Tell me your name and skills"]:
+            self.assertIsNone(reply(m), m)
+
     def test_greeting_uses_the_name(self):
         self.assertIn("I'm Sai.", reply("hi"))
 

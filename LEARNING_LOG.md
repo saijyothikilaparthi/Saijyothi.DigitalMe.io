@@ -78,6 +78,8 @@ Takeaways:
 
 - **A React effect must return nothing or a cleanup function.** `useEffect(() => el.scrollIntoView(), [x])` crashed in a recent Chromium, where `scrollIntoView` returns a value. Type check, build and unit tests all passed; only a real browser showed it.
 
+- **Stop a voice assistant hearing itself:** besides the browser's echo cancellation, send silence (not nothing) while the reply plays, so the server's pause timing keeps running. A test of this needs sound arriving *during* playback; with a silent fake microphone it passes without proving anything.
+
 ## 3. Streaming STT: Faster-Whisper 🚧 (Phase 2)
 - **Synthesize known replies once.** Where speech synthesis is as slow as playback, audio made at startup is the only way a reply starts at once. Cache only replies whose wording you control, so visitors can't fill the disk.
 - **Check a host's terms before designing around it.** Colab's FAQ restricts proxies and web services, which the tunnel-to-Colab avatar design had assumed were fine.

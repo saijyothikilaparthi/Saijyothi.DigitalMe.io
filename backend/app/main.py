@@ -71,7 +71,7 @@ def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
 def _load_speaker(engine: RAGEngine) -> Speaker | None:
     """None (replies stay text only) if the voice model files aren't downloaded."""
     try:
-        synthesizer = Synthesizer()
+        synthesizer = Synthesizer(pronunciations=engine.persona.get("pronunciation"))
     except FileNotFoundError as exc:
         log.warning("Spoken replies are off: %s", exc)
         return None

@@ -5,7 +5,7 @@ _Last updated: 2026-12-05_
 This file has two parts: the **current state** (first three sections) and a dated **work log** below them. Log entries describe the project as it was then; for example, early entries use a local model that has since been replaced.
 
 ## Current state
-Text chat works in a web page, answered by a hosted model on Groq from the owner's public facts. Voice in and out works through the server but not yet in the page. Not deployed.
+Text and voice chat work in a web page, answered by a hosted model on Groq from the owner's public facts. Spoken audio can start late. Voice is tested with synthetic speech only. Not deployed.
 
 ## Roadmap
 **Version 1: a twin that can be shared**
@@ -13,7 +13,7 @@ Text chat works in a web page, answered by a hosted model on Groq from the owner
 - [x] Server with text (`/ws/chat`) and voice (`/ws/talk`) endpoints
 - [x] Web page with text chat
 - [x] Faster, better answers (hosted model)
-- [ ] Microphone and spoken replies in the web page ([issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues) #11)
+- [x] Microphone and spoken replies in the web page ([issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues) #11)
 - [ ] Test with a real voice (#12)
 - [ ] Rate limits, connection cap, origin check (#9)
 - [ ] Deploy
@@ -26,7 +26,7 @@ Text chat works in a web page, answered by a hosted model on Groq from the owner
 Not planned for now: the owner's private Companion Mode (placeholders only).
 
 ## Next action
-Microphone and audio playback in the web page (#11).
+The owner tries voice with their own microphone (#12), then fixes from what they notice; then rate limits (#9).
 
 **Waiting on the owner:** about 10 recorded questions with their exact words; a choice of stock voice; later a face video, a voice sample, consent to use them, and optionally a resume. Also open: whether to add a licence file.
 
@@ -37,7 +37,7 @@ Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.Digi
 - The leak guard only catches the exact marker.
 - 2 of 10 should-refuse search cases (salary, work experience) and 1 follow-up case ("And Django?") fail.
 - A pause longer than about 1.75 s splits a spoken question in two; there is no interrupting a reply.
-- The browser mic may hear the twin's own voice (relevant to #11).
+- Another voice in the background keeps a spoken question open until 15 s, and its words join the question. The Done button ends it early.
 
 ## Handoff notes
 - Unit tests: `.venv/bin/python -m unittest discover -s backend/tests -t .`
@@ -74,6 +74,7 @@ Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.Digi
 | `122deac` | feat: speak replies over the voice endpoint | ✅ |
 | `b3b9322` | feat: add web page with streaming text chat | ✅ |
 | `85eb666` | feat: write replies with a hosted model on Groq | ✅ |
+| `1964e9a` | docs: make the project clear for visitors and contributors | ✅ |
 
 ## Work log
 
@@ -372,3 +373,35 @@ Same 10 questions, same prompt and public facts, one run. Full reply times:
 ### Repository made contributor-friendly
 - New README (diagram, screenshot, quick start), `CONTRIBUTING.md`, example env files, issue and pull-request templates, a GitHub Actions test workflow; `ARCHITECTURE.md` rewritten for the current design.
 - Checked on a fresh clone: install, 74 server tests, 5 web tests, web build and server start. Server tests also pass with no downloaded models.
+
+### Microphone and spoken replies in the web page
+- Added `lib/useVoice.ts`, `lib/audio.ts`, `lib/voice.ts` and `public/mic-worklet.js`; a Talk button on the page. No new packages. 14 web tests pass; build succeeds.
+- **Headless Chromium with a fake microphone (synthetic speech):** both questions transcribed correctly, 100 ms chunks of the right size, reply audio played in full, socket closed after Stop, permission refusal shows a message.
+- A second sentence spoken during playback was not sent and made no second question.
+- One run: "Where did you study?" text about 2 s and first audio about 25 s after the question ended (a single long sentence is synthesized before any of it plays).
+- The page marks an answer finished (and shows its links) only after all its audio has been made.
+- Not done: a real microphone and voice, speakers causing echo, Firefox or Safari, a phone. #11 is still open on GitHub.
+
+### End of speech not noticed (owner's report with a real microphone)
+- Owner: voice is good, but it doesn't notice when the question is finished.
+- Synthetic test: clean audio, fan-like noise and hiss (to 10 dB below the speech) ended 0.3-0.4 s after the last word. A second voice (10 to 30 dB below) kept it open until the 15 s forced end. Whether that is the owner's situation is **not confirmed**.
+- Added: status "Hearing you…" / "Got it, thinking…", and a **Done** button while speech is heard (ends the question and the mic session). In a browser test with a background voice, Done produced the transcript in 1.4 s, but background words were included and the answer was "I don't know".
+- Not done: an automatic fix (for example ending on a drop in loudness), which needs measurements from the owner's microphone.
+
+### The twin's name (owner's report: it can't say my name when asked)
+- Cause: no fact answers a name question, so "What is your name?", "what's ur name" and "Tell me your name" got "I don't know"; only some phrasings worked. Also the speech engine read "Jyothi" as roughly "jai-AH-thee".
+- Fix: name questions get the fixed reply "My name is …" (audio prepared at startup); `"pronunciation"` in `persona.json` respells words for the voice only ("Joethee"). The owner has not yet judged the sound.
+
+### Short chat messages (owner's report)
+- "okay", "see u" and similar got "that's not in my knowledge base". Added fixed replies for acknowledgements, "yes", and wider thanks and goodbye forms. Only whole messages match.
+
+### Feedback awaiting a go-ahead
+- Owner: audio is late for long answers; answers should suit the visitor (e.g. a recruiter); the twin pushes "email me …" when nobody asked.
+- Proposed: (1) contact details only when relevant, (2) visitor types chosen by button, (3) speak long sentences in parts. Not started.
+
+### Project READMEs in the knowledge base
+- Read the Opulence and BalaGuruAI READMEs (BalaGuruAI's holds only its title). Raw files were not ingested: they are mostly setup steps, and the Opulence one ends with a phone number and email that appear to be someone else's.
+- Opulence was already covered by the existing facts. Added one fact, `proj-digitalme-how`, from this repo's README.
+- Extra project facts made follow-up search worse (16/17 → 12/17), so they were dropped. With the one fact: answerable 50/50, refusal 8/10, privacy 4/4, follow-up 16/17. Fuller README ingestion needs better follow-up handling first.
+- **To confirm with the owner:** fact `proj-gift-features` says form submissions were connected to WhatsApp notifications; the Opulence README says sending through WhatsApp is not wired up yet (messages are formatted and logged).
+- General questions ("what are Python strings?") used to get "I don't know". The owner chose a friendly redirect over explaining the topic (2026-12-05). Only definition-style questions made entirely of known technical words are caught; other wordings behave as before.

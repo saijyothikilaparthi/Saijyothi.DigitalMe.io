@@ -59,4 +59,5 @@ Progress, results and open questions live in `PROJECT_STATE.md`; this section li
 | 2026-12-05 | Presentation Mode is enough for now. Companion (Campaigning) Mode is not to be built; keep `backend/app/companion/` as placeholders for later. |
 | 2026-12-05 | Replies are written by Groq's free hosted model (`openai/gpt-oss-20b`), replacing local `llama3.2:3b`, which was removed. Only public facts, the conversation and the question may be sent. STT, TTS, search and speech detection stay on the laptop. |
 | 2026-12-05 | The private facts file was removed from the project (backup in the owner's home folder). Don't restore it or add private facts unless the owner asks. |
+| 2026-12-05 | General technical questions get a friendly redirect, not an explanation ("for now"). |
 | 2026-12-04 | Work paused after `c0a531b`. An autonomous work loop is not started until the owner says "go"; whether the agent may commit and push on its own is still to be answered. |

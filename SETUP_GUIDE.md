@@ -130,6 +130,8 @@ cd -
 - Pronunciation uses `phonemizer` (GPL-3) with eSpeak NG.
 - F5-TTS (voice clone) is not installed.
 
+**Names said wrongly:** add them to `"pronunciation"` in `data/persona.json`, for example `{"Jyothi": "Joethee"}`, and restart the server. Only the audio changes, not the text.
+
 ## 4. Avatar 📐
 Not built. Where it will run is undecided; see the GitHub issues.
 
@@ -142,6 +144,8 @@ npm run dev        # http://localhost:3000
 npm test           # event handling
 npm run build && npm start   # production build
 ```
+**Voice:** press Talk and allow the microphone. Browsers allow it only on `localhost` or an `https` page. Headphones are recommended. Use a quiet room: other voices (people, TV) keep a question open; press **Done** to end it. Typed and spoken chat keep separate follow-up memory.
+
 `NEXT_PUBLIC_BRAIN_URL` sets the API address (default `ws://localhost:8000`). It is fixed at build time. A page served over HTTPS needs a `wss://` address.
 
 ## Troubleshooting

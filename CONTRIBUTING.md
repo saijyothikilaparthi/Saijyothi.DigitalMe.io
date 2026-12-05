@@ -44,6 +44,7 @@ exits with an error. Your change shouldn't add more.
 | Safety checks | `backend/app/guardrails/` |
 | Voice | `backend/app/voice/` |
 | The web page | `frontend/app/page.tsx`, `frontend/lib/chat.ts` |
+| Microphone and playback | `frontend/lib/useVoice.ts`, `audio.ts`, `voice.ts` |
 
 ## Rules that must not be broken
 

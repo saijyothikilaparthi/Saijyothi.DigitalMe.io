@@ -34,7 +34,14 @@ from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 from backend.app.brain.keyword import keyword_search
 from backend.app.brain.llm import HostedLLM, LLMError, load_key
 from backend.app.brain.memory import Conversation, is_follow_up
-from backend.app.brain.questions import FIXED_ANSWER_IDS, fixed_answer_id, is_introduction, names_unlisted_skill
+from backend.app.brain.questions import (
+    FIXED_ANSWER_IDS,
+    GENERAL_QUESTION_REPLY,
+    fixed_answer_id,
+    is_general_tech_question,
+    is_introduction,
+    names_unlisted_skill,
+)
 from backend.app.brain.small_talk import all_replies, small_talk_reply
 from backend.app.guardrails.grounding import SentenceFilter
 from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, load_canary
@@ -252,6 +259,7 @@ class RAGEngine:
         return [
             *all_replies(self.persona["identity"]["name"]),
             NO_CONTEXT_REPLY,
+            GENERAL_QUESTION_REPLY,
             BLOCKED_REPLY,
             UNAVAILABLE_REPLY,
             BUSY_REPLY,
@@ -261,7 +269,10 @@ class RAGEngine:
     # ---------- prompt ----------
 
     def _small_talk(self, message: str) -> str | None:
-        return small_talk_reply(clean_input(message), self.persona["identity"]["name"])
+        message = clean_input(message)
+        if is_general_tech_question(message):
+            return GENERAL_QUESTION_REPLY
+        return small_talk_reply(message, self.persona["identity"]["name"])
 
     def _fixed_reply(self, question: str, chunks: list[RetrievedChunk]) -> str | None:
         """The owner-approved wording, verbatim, for the fixed-answer questions."""

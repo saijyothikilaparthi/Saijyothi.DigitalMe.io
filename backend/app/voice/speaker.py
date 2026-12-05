@@ -32,7 +32,7 @@ class Speaker:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         made, wanted = 0, set()
         for text in (t.strip() for t in texts):
-            key = hashlib.sha256(f"{MODEL_FILE}\n{self.synthesizer.voice}\n{text}".encode()).hexdigest()
+            key = hashlib.sha256(f"{MODEL_FILE}\n{self.synthesizer.voice}\n{self.synthesizer.spoken(text)}".encode()).hexdigest()
             path = self.cache_dir / f"{key}.pcm"
             wanted.add(path)
             if not path.is_file():

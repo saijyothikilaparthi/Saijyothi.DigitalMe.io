@@ -1,6 +1,12 @@
 import unittest
 
-from backend.app.brain.questions import expand_shorthand, fixed_answer_id, is_introduction, names_unlisted_skill
+from backend.app.brain.questions import (
+    expand_shorthand,
+    fixed_answer_id,
+    is_general_tech_question,
+    is_introduction,
+    names_unlisted_skill,
+)
 
 from backend.app.brain.questions import fixed_answer_id, is_introduction
 
@@ -52,6 +58,20 @@ class ShorthandTest(unittest.TestCase):
 
     def test_the_language_r_is_not_expanded(self):
         self.assertEqual(expand_shorthand("Do you know R?"), "Do you know R?")
+
+
+class GeneralTechQuestions(unittest.TestCase):
+    def test_textbook_questions_are_recognised(self):
+        for m in ["what are python strings jyothi?", "What is Python?", "Explain Python decorators",
+                  "Can you explain what is a list in Python", "what's the difference between list and tuple",
+                  "How does recursion work?", "Define inheritance in Java", "Tell me what is FastAPI"]:
+            self.assertTrue(is_general_tech_question(m), m)
+
+    def test_questions_about_the_owner_are_not_caught(self):
+        for m in ["What are your Python skills?", "Do you know Python?", "What is your database experience?",
+                  "What is the database used in Opulence?", "What is Opulence?", "What is Digital Me?",
+                  "Explain your projects", "How does Digital Me work?", "What about Angular?", "What is it?"]:
+            self.assertFalse(is_general_tech_question(m), m)
 
 
 if __name__ == "__main__":

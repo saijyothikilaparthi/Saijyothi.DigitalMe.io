@@ -6,6 +6,9 @@
     "location": "Anakapalli district, Andhra Pradesh, India",
     "one_liner": "I build Python full-stack and AI-native applications with FastAPI, PostgreSQL and modern AI tools."
   },
+  "pronunciation": {
+    "Jyothi": "Joethee"
+  },
   "voice": {
     "tone": ["warm", "concise", "technically precise"],
     "person": "first",
@@ -59,6 +62,7 @@
     {"id": "proj-opulence-tech", "category": "projects", "visibility": "public", "links": [{"label": "GitHub (Opulence)", "url": "https://github.com/saijyothikilaparthi/opulence"}, {"label": "Live site (Opulence)", "url": "https://opulence-i58a.onrender.com/"}], "text": "Technically, Opulence uses a FastAPI and PostgreSQL backend with Pydantic validation, a frontend in plain HTML, CSS and JavaScript, and Supabase Storage for uploaded images, which are resized and converted to WebP."},
     {"id": "proj-balaguru-overview", "category": "projects", "visibility": "public", "links": [{"label": "GitHub (BalaGuruAI)", "url": "https://github.com/saijyothikilaparthi/multilingual-reading-writing-tutor"}], "text": "BalaGuruAI is my concept for an AI-powered multilingual tutor that helps children practise reading, writing and pronunciation in Telugu, Hindi and English."},
     {"id": "proj-balaguru-features", "category": "projects", "visibility": "public", "text": "For BalaGuruAI I planned guided letter practice and speech-based feedback, and worked with Indic AI capabilities such as Bodhan.ai Indic APIs and the SraVaaNi ASR model for speech-to-text, translation, text-to-speech and OCR."},
-    {"id": "proj-digitalme", "category": "projects", "visibility": "public", "links": [{"label": "GitHub (Digital Me)", "url": "https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io"}], "text": "I am building Digital Me, a real-time AI digital twin of myself that answers questions about my skills and projects, and will speak in my cloned voice with a lip-synced avatar."}
+    {"id": "proj-digitalme", "category": "projects", "visibility": "public", "links": [{"label": "GitHub (Digital Me)", "url": "https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io"}], "text": "I am building Digital Me, a real-time AI digital twin of myself that answers questions about my skills and projects, and will speak in my cloned voice with a lip-synced avatar."},
+    {"id": "proj-digitalme-how", "category": "projects", "visibility": "public", "links": [{"label": "GitHub (Digital Me)", "url": "https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io"}], "text": "How Digital Me works: it searches facts about me with ChromaDB and keyword matching, and a language model on Groq writes the answer from them. It uses FastAPI, Next.js, Faster-Whisper and Kokoro."}
   ]
 }
