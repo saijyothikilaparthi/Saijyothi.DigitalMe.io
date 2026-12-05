@@ -53,4 +53,5 @@ Progress, results and open questions live in `PROJECT_STATE.md`; this section li
 | 2026-12-04 | Build the public (Presentation) mode only. The owner's private chat (Campaigning Mode) is set aside. |
 | 2026-12-04 | Keep k = 3 retrieved facts per question. |
 | 2026-12-04 | Hire and role questions get the owner's approved fact text verbatim, without the LLM. |
+| 2026-12-04 | Speech stays on the laptop: fixed replies are synthesized in advance, and gaps in other spoken answers are accepted for now. |
 | 2026-12-04 | Work paused after `c0a531b`. An autonomous work loop is not started until the owner says "go"; whether the agent may commit and push on its own is still to be answered. |

@@ -28,8 +28,8 @@ from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
 from backend.app.brain.memory import Conversation, is_follow_up
-from backend.app.brain.questions import fixed_answer_id, is_introduction, names_unlisted_skill
-from backend.app.brain.small_talk import small_talk_reply
+from backend.app.brain.questions import FIXED_ANSWER_IDS, fixed_answer_id, is_introduction, names_unlisted_skill
+from backend.app.brain.small_talk import all_replies, small_talk_reply
 from backend.app.guardrails.grounding import SentenceFilter
 from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, load_canary
 
@@ -221,6 +221,16 @@ class RAGEngine:
         facts = self.persona.get("core_facts", []) + self.private_facts
         found = {link["url"]: link for f in facts if f["id"] in ids for link in f.get("links", [])}
         return list(found.values())
+
+    def fixed_replies(self) -> list[str]:
+        """Replies whose exact wording is known in advance. Public facts only."""
+        facts = {f["id"]: f["text"] for f in self.persona.get("core_facts", []) if f.get("visibility") == "public"}
+        return [
+            *all_replies(self.persona["identity"]["name"]),
+            NO_CONTEXT_REPLY,
+            BLOCKED_REPLY,
+            *(facts[i] for i in FIXED_ANSWER_IDS if i in facts),
+        ]
 
     # ---------- prompt ----------
 

@@ -3,7 +3,7 @@
 A personal digital twin that answers questions about my skills and projects. The goal is a
 real-time avatar that speaks in my cloned voice, built on open-source models with no paid APIs.
 
-**Status: early development.** The local text brain works. Voice input works through the API with a text reply; spoken replies are not built. Avatar and web UI are not built yet.
+**Status: early development.** The local text brain works. Voice in and voice out work through the API with a stock voice, but model-written spoken answers are slow on this laptop. Avatar and web UI are not built yet.
 
 ## Built
 - Retrieval-augmented answers with a local LLM (Ollama `llama3.2:3b`) and ChromaDB
@@ -17,9 +17,10 @@ real-time avatar that speaks in my cloned voice, built on open-source models wit
 - Input cleaning and a check that blocks replies leaking the hidden instructions' marker
 - FastAPI server: `GET /health`, `POST /chat`, `WS /ws/chat` (token streaming)
 - Speech-to-text (Faster-Whisper, CPU int8) and end-of-speech detection (Silero VAD), behind `WS /ws/talk`; tested with synthetic speech only
+- Spoken replies (Kokoro-82M, stock voice), with fixed replies synthesized in advance
 
 ## Planned
-- Text-to-speech (Kokoro-82M / F5-TTS)
+- Voice cloning (F5-TTS)
 - Lip-synced avatar (MuseTalk 1.5) on a Google Colab T4 GPU over an ngrok tunnel
 - Next.js frontend with a public Presentation Mode (an owner-only Campaigning Mode is set aside for now)
 - Stronger prompt-injection guardrails and rate limiting

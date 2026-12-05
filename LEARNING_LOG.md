@@ -77,6 +77,9 @@ Takeaways:
 - **Ollama's default thread count (6 here, the physical cores WSL reports) was fastest.** 4 threads: first token 4.41 s; 6: 3.02 s; 8: 3.78 s; 12: 3.36 s and writing halved (6.8 → 3.2 tok/s), because the extra threads land on hyperthreads and efficiency cores. Not swapping mattered more: the same questions took 5.1 s to the first token when WSL had 3.8 GB and was in swap.
 
 ## 3. Streaming STT: Faster-Whisper 🚧 (Phase 2)
+- **Synthesize known replies once.** Where speech synthesis is as slow as playback, audio made at startup is the only way a reply starts at once. Cache only replies whose wording you control, so visitors can't fill the disk.
+- **Check a host's terms before designing around it.** Colab's FAQ restricts proxies and web services, which the tunnel-to-Colab avatar design had assumed were fine.
+- **Benchmark models together, not only alone.** Kokoro ran slightly faster than playback by itself, but 1.1–4.2x slower than playback while Ollama was generating, and Ollama slowed too: both want the same CPU cores.
 - **Rejoining a split question:** answer at once and cancel if the speaker resumes, rather than waiting longer before every answer. The catch: half a question often matches nothing, so its "I don't know" is ready instantly and is sent before the rest arrives. Hold reply text until the join window closes; slow replies pay nothing.
 - **Cancelling an asyncio task stops the Ollama request** (the stream's HTTP connection closes), but not a thread started with `asyncio.to_thread`. So transcriptions run as their own tasks and are waited on with `asyncio.wait`, which doesn't cancel them; cancelling them would release the STT lock while the thread still ran.
 - A CTranslate2 reimplementation of OpenAI Whisper. With **int8 quantization** it runs efficiently on CPU, trading a little accuracy for a lot of speed.

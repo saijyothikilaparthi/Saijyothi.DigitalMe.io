@@ -38,6 +38,9 @@ _TRAILING = re.compile(r"\s+\b(?:in|for|on|at|before|with|to)\b.*$", re.IGNORECA
 _ALIASES = {"postgre": "postgresql", "js": "javascript", "reactj": "react", "rest": "restful"}
 
 
+# Facts that can be given verbatim.
+FIXED_ANSWER_IDS = ("hire-01", "role-01")
+
 _HIRE = re.compile(
     r"\bwhy (?:should|would|must) (?:we|i|they|anyone|someone|a company|companies|an employer) "
     r"(?:hire|choose|pick|select) you\b"

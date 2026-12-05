@@ -115,8 +115,19 @@ End-of-speech detection on a file, streamed in 100 ms chunks like a browser woul
 ```
 It prints when each utterance starts and ends, and with `--transcribe` the text and STT time.
 
-### 3.2 TTS 📐
-Kokoro-82M / F5-TTS. Not installed yet.
+### 3.2 TTS 🚧 (verified 2026-12-04)
+`kokoro-onnx` is in `requirements.txt`. Download the model files once (about 115 MB):
+```bash
+mkdir -p ~/.cache/kokoro && cd ~/.cache/kokoro
+B=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+curl -fLO $B/kokoro-v1.0.int8.onnx -O $B/voices-v1.0.bin
+cd -
+.venv/bin/python -m backend.app.voice.tts "Hello there." --out hello.wav --voice af_heart
+```
+- Optional settings: `TTS_MODEL_DIR`, `TTS_MODEL` (`kokoro-v1.0.onnx` is the 326 MB full-precision file), `TTS_VOICE` (default `af_heart`).
+- The API server speaks if these files are present, and otherwise answers in text only. The first start also synthesizes the fixed replies (about a minute) into `data/tts_cache/`; they are remade when their wording, the voice or the model changes.
+- Pronunciation uses `phonemizer` (GPL-3) with eSpeak NG.
+- F5-TTS (voice clone) is not installed.
 
 ## 4. Avatar GPU on Colab 📐 (Phase 3)
 Colab T4 notebook running MuseTalk 1.5, exposed through an ngrok WebSocket. Put the ngrok auth token in `.env` as `NGROK_AUTHTOKEN` and never commit it.

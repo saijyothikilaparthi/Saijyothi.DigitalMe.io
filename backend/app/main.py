@@ -9,7 +9,7 @@ Endpoints
                  server replies {"type":"sources", "links": [...]} -> many {"type":"token"} -> {"type":"done"}
                  Each connection remembers its last few turns (RAM only), so follow-ups work.
                  POST /chat is stateless.
-- WS   /ws/talk  voice in, text out; client sends binary 16 kHz mono 16-bit PCM and
+- WS   /ws/talk  voice in, text and speech out; client sends binary 16 kHz mono 16-bit PCM and
                  {"type": "stop"} when the microphone closes. Events: see voice/talk.py.
 """
 
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -27,12 +28,16 @@ from pydantic import BaseModel, Field, ValidationError
 
 from backend.app.brain.memory import Conversation
 from backend.app.brain.rag_engine import RAGEngine, RetrievedChunk
+from backend.app.voice.speaker import Speaker
 from backend.app.voice.stt import Transcriber
 from backend.app.voice.talk import TalkSession
+from backend.app.voice.tts import Synthesizer
 from backend.app.voice.vad import EndpointDetector, SileroVAD
 
 # Largest audio message accepted: about 2 s of 16 kHz 16-bit mono.
 MAX_AUDIO_BYTES = 64_000
+
+log = logging.getLogger("uvicorn.error")
 
 
 class ChatRequest(BaseModel):
@@ -63,6 +68,21 @@ def _sources(chunks: list[RetrievedChunk]) -> list[Source]:
     return [Source(id=c.id, category=c.category, distance=round(c.distance, 3)) for c in chunks]
 
 
+def _load_speaker(engine: RAGEngine) -> Speaker | None:
+    """None (replies stay text only) if the voice model files aren't downloaded."""
+    try:
+        synthesizer = Synthesizer()
+    except FileNotFoundError as exc:
+        log.warning("Spoken replies are off: %s", exc)
+        return None
+    synthesizer.warmup()
+    speaker = Speaker(synthesizer)
+    t0 = time.perf_counter()
+    made = speaker.prepare(engine.fixed_replies())
+    log.info("Fixed replies ready: %d newly synthesized, %.1f s", made, time.perf_counter() - t0)
+    return speaker
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     engine = RAGEngine()
@@ -74,6 +94,7 @@ async def lifespan(app: FastAPI):
     app.state.stt = stt
     # One transcription at a time across all connections: each already uses 4 threads.
     app.state.stt_lock = asyncio.Lock()
+    app.state.speaker = _load_speaker(engine)
     yield
 
 
@@ -164,7 +185,11 @@ async def ws_talk(ws: WebSocket) -> None:
         async for tok in engine.astream(question, chunks, conversation):
             yield "token", {"text": tok}
 
-    session = TalkSession(ws.send_json, EndpointDetector(SileroVAD()), transcribe, answer)
+    speaker: Speaker | None = ws.app.state.speaker
+    session = TalkSession(
+        ws.send_json, EndpointDetector(SileroVAD()), transcribe, answer,
+        speak=speaker.speak if speaker else None,
+    )
     try:
         await session.send({"type": "ready"})
         while True:

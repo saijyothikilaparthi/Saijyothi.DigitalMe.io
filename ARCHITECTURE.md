@@ -18,7 +18,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
  │   │     ├─ ChromaDB (data/chroma, cosine, all-MiniLM-L6-v2) ✅             │
  │   │     └─ Ollama llama3.2:3b (localhost:11434) ✅                         │
  │   ├─ Guardrails: NeMo Guardrails, canary tokens, rate limits 📐            │
- │   └─ TTS: Kokoro-82M (fast) / F5-TTS (voice clone) 📐                      │
+ │   └─ TTS: Kokoro-82M ✅ (tts.py) / F5-TTS (voice clone) 📐                │
  └───────────────┬─────────────────────────────────────────────────────────────┘
                  │ audio chunks ──► ngrok WebSocket tunnel ──► video frames
  ┌───────────────▼──────── Google Colab (free T4 GPU) ─────────────────────────┐
@@ -32,8 +32,8 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 3. Input cleaning ✅: Unicode normalization, invisible characters and typed `<context>` tags removed (`clean_input`). A classifier-based check of the transcript is 📐.
 4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k. If nothing qualifies and the question refers back (`is_follow_up`: "it", "that", "else", "and…", "what about…"), the search is repeated with each remembered question joined on, newest first (`memory.py`). Code checks run first (`questions.py`): a skill question naming something no visible fact mentions retrieves nothing; "Why should we hire you?" and "What role do you want?" phrasings return one fact whose text is sent verbatim with no LLM call (owner-approved wording); an introduction request returns the "about" facts.
 5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama), then the remembered turns exactly as they were sent (each user message with its own `<context>`, then the reply the visitor saw), then a user message holding `<context>` and the question. Keeping earlier turns byte-identical lets Ollama reuse the cached prefix.
-6. A sentence splitter groups tokens into sentences, and each sentence goes to TTS as soon as it's complete.
-7. TTS audio chunks go (a) to the browser and (b) through ngrok to Colab.
+6. The sentence check already releases whole sentences; each goes to TTS ✅ (`tts.py`: Kokoro-82M int8, 24 kHz PCM) in a separate task. Fixed replies come from audio made at server start (`speaker.py`).
+7. TTS audio goes (a) to the browser as `audio` events ✅ and (b) through a tunnel to the avatar renderer 📐 (hosting undecided, see `PROJECT_STATE.md`).
 Every reply passes through `LeakGuard` ✅, which blocks the canary placed at the start of the system prompt, even when split across tokens. Then `SentenceFilter` ✅ releases one complete sentence at a time and drops those with material not in the retrieved facts.
 8. MuseTalk renders mouth-region frames for each audio chunk and streams them back to the browser, synced with the audio.
 
@@ -74,7 +74,7 @@ The prompt is assembled as: L4 rules + L3 retrieved facts (+ L2 episodes in Camp
 | Guardrails | 50 ms | — |
 | Retrieval (embed + top-k) | 30 ms | **median 80–83 ms** (one reused embedding model; was 345 ms) ❌ |
 | LLM time to first token | 200 ms | **median 3.02 s** over 8 real questions on 2026-12-04 (6 threads, no swapping); earlier **0.3–3.4 s warm** (was 8.0 s before prompt caching; cold start is absorbed by warmup at server start) ❌ |
-| TTS first audio chunk | 120 ms | — |
+| TTS first audio chunk | 120 ms | **fixed replies: none to make**; model-written: 4–12 s after the first text (a whole sentence is synthesized first) ❌ |
 | Network + first avatar frame | 80 ms | — |
 | **Total** | **630 ms** | — |
 
@@ -86,7 +86,7 @@ The LLM stage is still 1.5–17x over its own budget, and decoding runs at about
 | `GET /health` | — | `{"status","model","facts"}` |
 | `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3}` | `{"answer","sources":[{id,category,distance}],"links":[{label,url}],"ttft_ms","total_ms"}`; invalid input returns 422 |
 | `WS /ws/chat` | send `{"question", "k"}` (repeat on the same socket; the socket remembers its last 3 turns) | `sources` (with `links`) → many `token` → `done{ttft_ms,total_ms}`; invalid input returns `{"type":"error"}` and the socket stays open |
-| `WS /ws/talk` | binary PCM messages (16 kHz mono 16-bit, ≤ 64,000 bytes each); `{"type":"stop"}` when the mic closes | `ready`; per turn `speech_start`, `speech_end`, `transcript`, `sources`, `token`…, `done{stt_ms,ttft_ms,total_ms}` (times from the end event) or `no_speech`; `idle` after stop; `error`. Events carry `turn`; a repeated turn number replaces what was shown |
+| `WS /ws/talk` | binary PCM messages (16 kHz mono 16-bit, ≤ 64,000 bytes each); `{"type":"stop"}` when the mic closes | `ready`; per turn `speech_start`, `speech_end`, `transcript`, `sources`, `token`…, `audio{sample_rate,pcm}`… (base64 16-bit mono, ≤ 1 s each), `done{stt_ms,ttft_ms,total_ms,audio_ms}` (times from the end event) or `no_speech`; `idle` after stop; `error`. Events carry `turn`; a repeated turn number replaces what was shown |
 
 The engine is created once in the FastAPI `lifespan` hook: it syncs persona facts, then warms the model. The STT model is loaded and warmed there too; one transcription runs at a time across connections. Chroma calls run in a thread (`asyncio.to_thread`); Ollama uses `AsyncClient`, so the event loop never blocks.
 
@@ -102,6 +102,8 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/guardrails/grounding.py` | Drops reply sentences not supported by the retrieved facts |
 | `backend/app/voice/stt.py` | `Transcriber` (Faster-Whisper, CPU int8, one model reused) and an STT benchmark |
 | `backend/app/voice/vad.py` | Streaming Silero VAD (`SileroVAD`) and `EndpointDetector`: PCM stream in, utterance start/end events out |
+| `backend/app/voice/tts.py` | `Synthesizer` (Kokoro-82M, ONNX Runtime, CPU) |
+| `backend/app/voice/speaker.py` | `Speaker`: fixed replies synthesized in advance and cached in `data/tts_cache/`; others on demand |
 | `backend/app/voice/talk.py` | `TalkSession`: one voice conversation (turns, split-question joining, events) |
 | `backend/tests/` | Unit tests |
 | `data/.canary` | Saved leak-detection marker (gitignored) |

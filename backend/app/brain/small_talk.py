@@ -37,6 +37,11 @@ _PATTERNS = [
 _COMPILED = [(re.compile(rf"\W*(?:{pattern})\W*", re.IGNORECASE), reply) for pattern, reply in _PATTERNS]
 
 
+def all_replies(name: str) -> list[str]:
+    """Every reply this module can give (their speech is made in advance)."""
+    return [reply.format(name=name, topics=TOPICS) for _, reply in _COMPILED]
+
+
 def small_talk_reply(message: str, name: str) -> str | None:
     for pattern, reply in _COMPILED:
         if pattern.fullmatch(message):

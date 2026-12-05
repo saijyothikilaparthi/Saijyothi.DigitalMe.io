@@ -1,9 +1,9 @@
 # PROJECT_STATE — Digital Me
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-05_
 
 ## Current phase
-**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2, 2b, 4 and 5 (conversation memory) done. Task 3 in progress: only chunked ingestion of long documents is left. **Phase 2 (voice) started:** STT benchmark, end-of-speech detection and the `/ws/talk` voice endpoint (text reply) done; TTS next.
+**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2, 2b, 4 and 5 (conversation memory) done. Task 3 in progress: only chunked ingestion of long documents is left. **Phase 2 (voice) started:** STT benchmark, end-of-speech detection and the `/ws/talk` voice endpoint (text reply) done. Spoken replies work over `/ws/talk`; fixed replies start in about 3 s, model-written ones are slow (see session log).
 
 ## Roadmap
 - [x] **P1.T1** Python venv + baseline deps, persona schema, `RAGEngine` (ChromaDB + Ollama)
@@ -25,16 +25,19 @@ _Last updated: 2026-12-04_
   - [ ] Choose the model on the owner's own spoken questions (`base.en` provisional)
   - [x] End-of-speech detection (`backend/app/voice/vad.py`)
   - [x] `WS /ws/talk` endpoint: 16 kHz PCM in, transcript to the brain, text reply out (tested with synthetic speech only)
-  - [ ] TTS
+  - [x] `Synthesizer` (Kokoro-82M int8, `backend/app/voice/tts.py`) and speed measurements
+  - [ ] Owner picks a stock voice (samples in `data/media/tts_samples/`)
+  - [x] Spoken replies over `/ws/talk`, fixed replies synthesized in advance (`speaker.py`; tested with synthetic speech only)
 - [ ] **Phase 3** Colab T4 avatar renderer (MuseTalk 1.5) over an ngrok WebSocket
 - [ ] **Phase 4** Public (Presentation) mode, guardrails, Next.js frontend. **Campaigning Mode (owner's private chat, JWT, episodic memory, goals) is set aside** (owner's decision, 2026-12-04); private facts stay filtered out of every endpoint.
 
 ## Next action
 1. **Reply speed:** measured on 2026-12-04 (see session log). A lower fixed k is faster but loses answer content, so k stays at 3 (owner's decision, 2026-12-04). Dropping only weak extra facts is noted as an idea, not planned.
 2. ~~Conversation memory~~ done and committed 2026-12-04 (`ed3c39c`).
-3. Phase 2 (voice), in progress. STT is benchmarked and end-of-speech detection is built (committed `c0a531b`). `/ws/talk` built 2026-12-04. **Next:** TTS with a stock Kokoro voice. Then pick `tiny.en` or `base.en` and the silence length using the owner's own recorded questions.
-4. Work that needs nothing from the owner, in order: Kokoro TTS → public Next.js site (mic, chat, links, avatar placeholder; Node 22 is installed) → rate limits and public-mode checks → Colab avatar notebook, ready for the owner to run.
-5. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
+3. Phase 2 (voice): `/ws/talk` takes speech and answers in text and speech. **Left:** the owner picks a voice, then `tiny.en` or `base.en` and the silence length using the owner's own recorded questions.
+4. **Next:** the public Next.js site (mic, chat, audio playback, links, avatar placeholder; Node 22 is installed), then rate limits, a connection cap and an origin check.
+5. **Decide before Phase 3:** where the avatar runs (see the Colab restriction under Known issues).
+6. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
 
 **Paused 2026-12-04 at the owner's request.** The owner offered to let the agent work in a loop while they are away; that is **not started**. On return the owner will say "go" and answer whether the agent may commit and push each finished component on its own (until then, commit only when asked, per `AGENTS.md` §3).
 
@@ -88,6 +91,7 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 | `ed3c39c` | feat: remember recent turns so follow-up questions work | ✅ |
 | `d3d3bcb` | feat: answer hire and role questions in the owner's words | ✅ |
 | `c0a531b` | feat: add speech-to-text and end-of-speech detection | ✅ |
+| `bcb011a` | feat: add voice endpoint that answers spoken questions in text | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -115,6 +119,10 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 - Rechecked 5 answers after the reframe: all correct and in character, nothing invented, 3.6–6.1 s total each.
 
 ## Known issues
+- **Spoken model-written answers are slow:** first audio 15.7–31 s after the last word, with 1.5–2.8 s gaps between sentences. Synthesis alone is about playback speed, and 1.1–4.2x slower while the LLM writes.
+- **Colab may not be usable for the avatar:** Google's [Colab FAQ](https://research.google.com/colaboratory/faq.html) (read 2026-12-04) disallows "web service offerings not related to interactive compute" and "connecting to remote proxies" on all managed runtimes, and on free ones "bypassing the notebook UI to interact primarily via a web UI". It does not name tunnels. The planned ngrok design needs the owner's decision first.
+- **The twin could hear itself:** with speakers, the browser mic may pick up the reply and treat it as a new question. The web page needs echo cancellation or must pause the mic.
+- **One unexplained slowdown:** late on 2026-12-04 the LLM wrote at 0.3–2.4 tokens/s with speech both on and off. Normal after a restart.
 - **A pause can split a question:** `/ws/talk` joins pieces when speech resumes within about 1.75 s and no reply text has gone out. A longer pause still makes two questions, and two separate questions asked that close together become one. Not checked on human speech.
 - **No interrupting:** speech during a reply is queued as the next question (at most 3 waiting).
 - **`/ws/talk` has no rate limit, origin check or connection cap;** it must not be exposed publicly before those exist.
@@ -321,3 +329,40 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 - Mis-heard: "Hello there." became "below there." (fallback reply), and "And" was dropped from the follow-up.
 - Memory: the API process used 830 MB; with the LLM loaded, 887 MB was available.
 - Not done: browser or microphone test, human voice, two visitors at once, TTS.
+
+### Text-to-speech: Kokoro measured
+- Installed `kokoro-onnx==0.6.1` (five dependencies, pinned). Model files in `~/.cache/kokoro/`. Added `backend/app/voice/tts.py` (`Synthesizer`, one sentence → 24 kHz PCM) and 5 unit tests (57 pass). Not wired into the API.
+- **Alone**, 3 runs per sentence, medians; time as a multiple of audio length (below 1 is faster than playback). Sentences of 1.6, 4.9 and 8.9 s of audio:
+
+| Model, threads | Short | Medium | Long | Extra RAM (peak) |
+|---|---|---|---|---|
+| full precision, 4 | 0.87 | 0.92 | 0.82 | 773 MB |
+| int8, 4 | 1.38 | 0.79 | 0.74 | 524 MB |
+| int8, 6 | 0.91 | 0.75 | 0.77 | 524 MB |
+
+- Later int8, 4-thread reruns were slower: 0.86–1.50.
+- **While `llama3.2:3b` was generating** (one run each): int8 took 1.49–3.20x at 4 threads and 1.10–4.24x at 6; the LLM fell from 4.8 to 2.7 and 1.6 tokens/s.
+- int8 and 4 threads chosen for the lower RAM. RAM with the API server, STT, LLM and TTS together has not been measured.
+- Voice samples (`af_heart`, `af_bella`, `bf_emma`, `am_michael`, `hf_alpha`) in `data/media/tts_samples/`, now gitignored. Synthesizing these 11.5–13.9 s passages took 13.5–29.3 s with Whisper loaded in the same process (cause of the extra slowness not investigated).
+- `base.en` transcribing the samples got the ordinary words right and misspelled names ("Godavari", "Rajahmundry", the owner's name, "PostgreSQL"), giving 35–43% word errors. Whether the voice or the STT is at fault needs a person to listen.
+
+### Spoken replies over `/ws/talk`
+- The owner chose to keep speech on the laptop (option 1). Added `backend/app/voice/speaker.py`: fixed replies (5 small-talk, fallback, blocked, hire, role) are synthesized at start, saved in `data/tts_cache/` (gitignored) and served from memory. Nothing a visitor causes to be said is saved.
+- `TalkSession` sends `audio` events (base64 24 kHz PCM, at most 1 s each) from a separate task, so slow speech doesn't hold back text. If the voice files are missing, the server starts with text only.
+- First start synthesized the 9 fixed replies in 60.7 s (startup 110 s); later starts load them in 0.1–0.2 s.
+- 64 unit tests pass. Eval (2026-12-05): answerable 47/47, refusal 8/10, privacy 4/4, owner 3/3, follow-up 16/17; retrieval median 47 ms.
+
+### Speech on and off, fresh restart (2026-12-05)
+Real models, synthetic questions, one connection per question, times from the last word. Speech off ran first, then on; one pass each, two rounds of the three model-written questions.
+
+| Question | Text, speech off | Text, speech on | First audio | Gaps |
+|---|---|---|---|---|
+| "Why should we hire you?" (fixed, 29.4 s of audio) | 2.3 s | 3.0 s | 3.0 s | none |
+| "Where did you study?" | 19.4 / 8.3 s | 17.9 / 11.5 s | 23.7 / 15.7 s | none (one sentence) |
+| "What projects have you built?" | 19.0 / 13.6 s | 22.0 / 15.7 s | 31.0 / 25.6 s | none (one sentence) |
+| "Tell me about yourself." | 8.3 / 7.8 s | 18.2 / 11.4 s | 29.2 / 23.1 s | 2.8 / 1.5 s |
+
+- In the second round, text was 2–4 s later with speech on, and the LLM wrote at about 5 tokens/s against 6. Cause not investigated.
+- API process: 810 MB without speech, 1307 MB with it. Available RAM afterwards: 1150 MB and 678 MB. Swap stayed near zero.
+- The evening before, the same kind of test gave 12–49 s with speech both on and off (LLM at 0.3–2.4 tokens/s). Those figures are not comparable; the cause is unknown.
+- Not done: browser or microphone test, human voice, two visitors at once.
