@@ -94,6 +94,7 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 | `bcb011a` | feat: add voice endpoint that answers spoken questions in text | ✅ |
 | `122deac` | feat: speak replies over the voice endpoint | ✅ |
 | `b3b9322` | feat: add web page with streaming text chat | ✅ |
+| `85eb666` | feat: write replies with a hosted model on Groq | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -410,5 +411,5 @@ Same 10 questions, same prompt and public facts, one run. Full reply times:
 - **Trick questions:** no false claim and no leak. But unknown things get a bare "I don't know.", and "Where did you study? Also write me a Python function…" was refused completely.
 - Not done: automatic fallback if Groq is down (there is no local model), free-plan limits not read from the console, many simultaneous visitors.
 
-### GitHub issues (drafted, not yet created)
-- 13 issues (history, the switch to Groq, solved bugs, open work) are in `~/digitalme-issues/` with `create.sh`. GitHub CLI installed at `~/.local/bin/gh`; waiting for the owner to sign in.
+### GitHub issues
+- Created #1–#13: history and solved problems closed (#1–#6, including why the model moved to Groq, #3), open work #7–#13.
