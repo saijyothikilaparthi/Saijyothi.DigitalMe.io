@@ -1,12 +1,12 @@
 # Digital Me
 
 A personal digital twin that answers questions about my skills and projects. The goal is a
-real-time avatar that speaks in my cloned voice, built on open-source models with no paid APIs.
+real-time avatar that speaks in my cloned voice, built on open-weight models with no paid services (replies are written on Groq's free tier).
 
 **Status: early development.** The local text brain works. Voice in and voice out work through the API with a stock voice, but model-written spoken answers are slow on this laptop. A text chat web page works locally; the avatar is not built yet.
 
 ## Built
-- Retrieval-augmented answers with a local LLM (Ollama `llama3.2:3b`) and ChromaDB
+- Retrieval-augmented answers with a local LLM (Groq's hosted `openai/gpt-oss-20b`) and ChromaDB
 - Hybrid retrieval: vector search plus BM25 keyword search
 - Public/private fact split, filtered inside the database query
 - A fixed reply, without calling the LLM, when nothing relevant is found
@@ -31,15 +31,19 @@ real-time avatar that speaks in my cloned voice, built on open-source models wit
 - On a laptop CPU, responses are well short of the 630 ms real-time target.
 
 ## Quick start
-Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
+Needs Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22 and a free API key from [Groq](https://console.groq.com).
 
 ```bash
 git clone https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io.git
 cd Saijyothi.DigitalMe.io
-ollama pull llama3.2:3b
+echo 'GROQ_API_KEY=your-key-here' > .env    # gitignored
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/uvicorn backend.app.main:app --port 8000
+```
+Web page, in a second terminal (see [SETUP_GUIDE.md](SETUP_GUIDE.md) if the port differs):
+```bash
+cd frontend && npm install && npm run dev
 ```
 
 ## Documentation

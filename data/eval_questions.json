@@ -1,6 +1,7 @@
 {
   "_comment": "Retrieval eval set. 'expect' passes if ANY listed id is retrieved; an empty list means nothing may be retrieved. 'forbid' ids must never appear. 'previous' makes the case a follow-up: the earlier question(s) in the same conversation, newest first. This file is public: no private values here.",
   "cases": [
+    {"q": "What are your skills?", "expect": ["skills-overview"]},
     {"q": "Tell me about yourself", "expect": ["about-01", "current-01", "objective-01"]},
     {"q": "What are you doing currently?", "expect": ["current-01", "proj-digitalme"]},
     {"q": "Where are you from?", "expect": ["hometown-01"]},

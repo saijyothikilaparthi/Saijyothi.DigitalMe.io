@@ -56,6 +56,7 @@ export default function Home() {
       <header>
         <h1>Sai Jyothi Kilaparthi</h1>
         <p>You&apos;re chatting with my digital twin, an AI that answers from facts about me. It can make mistakes.</p>
+        <p className="notice">Your questions may be processed by an outside AI service (Groq), so don&apos;t type anything private.</p>
       </header>
 
       <section aria-live="polite" className="turns">
@@ -63,7 +64,7 @@ export default function Home() {
           <article key={i}>
             <p className="question">{turn.question}</p>
             <div className={`answer ${turn.status}`}>
-              <p>{turn.answer || (turn.status === "waiting" ? "Thinking… this can take a minute or more." : "")}</p>
+              <p>{turn.answer || (turn.status === "waiting" ? "Thinking…" : "")}</p>
               {turn.links.length > 0 && turn.status === "done" && (
                 <ul>
                   {turn.links.map((link) => (

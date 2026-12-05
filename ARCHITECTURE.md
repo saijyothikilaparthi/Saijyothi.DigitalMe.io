@@ -16,7 +16,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
  │   ├─ STT: Faster-Whisper int8 🚧 (stt.py)                                │
  │   ├─ Brain: RAGEngine ✅  (backend/app/brain/rag_engine.py)                │
  │   │     ├─ ChromaDB (data/chroma, cosine, all-MiniLM-L6-v2) ✅             │
- │   │     └─ Ollama llama3.2:3b (localhost:11434) ✅                         │
+ │   │     └─ language model: Groq API (hosted, outside the laptop) ✅        │
  │   ├─ Guardrails: NeMo Guardrails, canary tokens, rate limits 📐            │
  │   └─ TTS: Kokoro-82M ✅ (tts.py) / F5-TTS (voice clone) 📐                │
  └───────────────┬─────────────────────────────────────────────────────────────┘
@@ -31,7 +31,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 2. End-of-speech detection 🚧 (`vad.py`): the audio is cut into 32 ms frames, Silero VAD scores each one, and an utterance starts after 250 ms of speech (with 300 ms of earlier audio kept) and ends after 500 ms of silence (forced at 15 s). Then Faster-Whisper transcribes the whole utterance once 🚧 (`stt.py`). No partial transcripts: each Whisper call costs about the same on this CPU, however short the audio. `TalkSession` ✅ (`talk.py`) runs each turn in its own task so receiving never waits. If speech resumes within 1.5 s of an end and no reply text has been sent, the pending answer is cancelled (transcriptions carry on) and the pieces are answered as one question; reply text is held until that window closes.
 3. Input cleaning ✅: Unicode normalization, invisible characters and typed `<context>` tags removed (`clean_input`). A classifier-based check of the transcript is 📐.
 4. `RAGEngine.retrieve()` runs hybrid search: a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`, provisional) **or** a BM25 keyword match on a distinctive word (in at most 3 facts, not a stopword). Qualifiers are ordered by reciprocal rank fusion and cut to top-k. If nothing qualifies and the question refers back (`is_follow_up`: "it", "that", "else", "and…", "what about…"), the search is repeated with each remembered question joined on, newest first (`memory.py`). Code checks run first (`questions.py`): a skill question naming something no visible fact mentions retrieves nothing; "Why should we hire you?" and "What role do you want?" phrasings return one fact whose text is sent verbatim with no LLM call (owner-approved wording); an introduction request returns the "about" facts.
-5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the LLM is never called. Otherwise `RAGEngine.astream()` streams tokens from Ollama. The prompt is a static system message (cached by Ollama), then the remembered turns exactly as they were sent (each user message with its own `<context>`, then the reply the visitor saw), then a user message holding `<context>` and the question. Keeping earlier turns byte-identical lets Ollama reuse the cached prefix.
+5. **Grounding gate:** if no chunk survives, the fixed `NO_CONTEXT_REPLY` is returned and the model is never called. Otherwise `RAGEngine.astream()` streams the reply from Groq ✅ (`llm.py`; local Ollama if there is no key). The prompt is a static system message, the remembered turns as they were sent, then `<context>` and the question. **Only public facts, remembered turns and the question leave the machine**; sending a private fact raises an error. A rate limit or failure gives a fixed polite reply that isn't remembered.
 6. The sentence check already releases whole sentences; each goes to TTS ✅ (`tts.py`: Kokoro-82M int8, 24 kHz PCM) in a separate task. Fixed replies come from audio made at server start (`speaker.py`).
 7. TTS audio goes (a) to the browser as `audio` events ✅ and (b) through a tunnel to the avatar renderer 📐 (hosting undecided, see `PROJECT_STATE.md`).
 Every reply passes through `LeakGuard` ✅, which blocks the canary placed at the start of the system prompt, even when split across tokens. Then `SentenceFilter` ✅ releases one complete sentence at a time and drops those with material not in the retrieved facts.
@@ -73,12 +73,12 @@ The prompt is assembled as: L4 rules + L3 retrieved facts (+ L2 episodes in Camp
 | STT finalization after end of speech | 150 ms | **median 0.53 s `tiny.en`, 0.87 s `base.en`** on a 3.2 s clip (int8, 4 threads; Whisper always encodes 30 s, so short clips save little). Through `/ws/talk`, last word to transcript: 1.4–1.9 s, end detection included ❌ |
 | Guardrails | 50 ms | — |
 | Retrieval (embed + top-k) | 30 ms | **median 80–83 ms** (one reused embedding model; was 345 ms) ❌ |
-| LLM time to first token | 200 ms | **median 3.02 s** over 8 real questions on 2026-12-04 (6 threads, no swapping); earlier **0.3–3.4 s warm** (was 8.0 s before prompt caching; cold start is absorbed by warmup at server start) ❌ |
+| LLM time to first token | 200 ms | **Groq: first sentence 0.46–1.57 s** over 12 questions (was 3 s or more locally) ❌ |
 | TTS first audio chunk | 120 ms | **fixed replies: none to make**; model-written: 4–12 s after the first text (a whole sentence is synthesized first) ❌ |
 | Network + first avatar frame | 80 ms | — |
 | **Total** | **630 ms** | — |
 
-The LLM stage is still 1.5–17x over its own budget, and decoding runs at about 3.5–6 tokens/s on this CPU (an i5-1235U; WSL now has 4.9 GB of RAM and 4 GB of swap). See `PROJECT_STATE.md`.
+Speech synthesis on the CPU is now the slowest stage. Measurements of the earlier local model are in `PROJECT_STATE.md`.
 
 ## 7. API (backend/app/main.py) ✅
 | Endpoint | Request | Response |
@@ -106,6 +106,8 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/voice/speaker.py` | `Speaker`: fixed replies synthesized in advance and cached in `data/tts_cache/`; others on demand |
 | `backend/app/voice/talk.py` | `TalkSession`: one voice conversation (turns, split-question joining, events) |
 | `backend/tests/` | Unit tests |
+| `backend/app/companion/` | Placeholders for the owner's private mode (auth, episodic memory, goals); empty on purpose 📐 |
+| `backend/app/brain/llm.py` | Hosted model client (Groq, streaming) |
 | `frontend/app/page.tsx` | Public chat page: one `/ws/chat` socket per visit |
 | `frontend/lib/chat.ts` | Server events → what the page shows (tested in `chat.test.ts`) |
 | `data/.canary` | Saved leak-detection marker (gitignored) |

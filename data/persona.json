@@ -43,6 +43,7 @@
     {"id": "skills-frontend", "category": "skills", "visibility": "public", "text": "I know React.js and Angular for frontend development, along with HTML, CSS and JavaScript."},
     {"id": "skills-backend", "category": "skills", "visibility": "public", "text": "For backend development I use Python, FastAPI and RESTful APIs, with PostgreSQL as my database."},
     {"id": "skills-tools", "category": "skills", "visibility": "public", "text": "For version control and collaboration I use Git, GitHub and Entire.io, and for cloud and deployment I use Render and Supabase."},
+    {"id": "skills-overview", "category": "skills", "visibility": "public", "text": "My skills include Python, Core Java and JavaScript; React.js and Angular; FastAPI, RESTful APIs and PostgreSQL; and Git, GitHub, Render and Supabase."},
     {"id": "skills-ai-agents", "category": "skills", "visibility": "public", "text": "The AI coding agents I work with are Claude, LatentCode, OpenCode and ChatGPT Codex."},
 
     {"id": "edu-btech", "category": "education", "visibility": "public", "text": "I studied a Bachelor of Technology in Computer Science and Engineering at Godavari Institute of Engineering and Technology, Rajahmundry, from 2022 to 2026, with a CGPA of 8.94."},

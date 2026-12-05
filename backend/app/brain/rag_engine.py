@@ -1,7 +1,10 @@
 """Local RAG brain for Digital Me.
 
 Flow:  question -> hybrid retrieval (vector + keyword) -> prompt(persona rules + context)
-       -> Ollama -> answer
+       -> language model -> answer
+
+The model is Groq's hosted one when GROQ_API_KEY is set (see llm.py), otherwise
+local Ollama. LLM_PROVIDER=ollama forces the local one.
 
 - ChromaDB persists to data/chroma/ and embeds text with its built-in
   all-MiniLM-L6-v2 ONNX model (CPU, ~80 MB download on first run).
@@ -18,6 +21,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import os
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +32,7 @@ import ollama
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
+from backend.app.brain.llm import HostedLLM, LLMError, load_key
 from backend.app.brain.memory import Conversation, is_follow_up
 from backend.app.brain.questions import FIXED_ANSWER_IDS, fixed_answer_id, is_introduction, names_unlisted_skill
 from backend.app.brain.small_talk import all_replies, small_talk_reply
@@ -55,6 +61,18 @@ KEEP_ALIVE = "30m"
 # Returned without calling the LLM when retrieval finds nothing relevant. A 3B model
 # ignores "say you don't know" instructions and invents facts, so this gate is in code.
 NO_CONTEXT_REPLY = "I don't have that in my knowledge base yet, so I'd rather not guess."
+# Shown when the hosted model can't be reached.
+UNAVAILABLE_REPLY = "Sorry, I can't answer that right now. Please try again in a little while."
+BUSY_REPLY = "I'm getting a lot of questions right now. Please try again in a minute."
+
+log = logging.getLogger(__name__)
+
+
+def _hosted_from_env() -> HostedLLM | None:
+    if os.environ.get("LLM_PROVIDER", "").lower() == "ollama":
+        return None
+    key = load_key()
+    return HostedLLM(key) if key else None
 
 
 @dataclass(frozen=True)
@@ -63,6 +81,7 @@ class RetrievedChunk:
     text: str
     category: str
     distance: float
+    private: bool = False
 
 
 class ReplyFilter:
@@ -98,13 +117,15 @@ class RAGEngine:
         chroma_dir: Path = CHROMA_DIR,
         model: str = DEFAULT_MODEL,
         ollama_host: str = "http://localhost:11434",
+        hosted: HostedLLM | None = None,
     ) -> None:
         self.persona = json.loads(persona_path.read_text(encoding="utf-8"))
         self.private_facts: list[dict] = []
         if private_persona_path and private_persona_path.exists():
             private = json.loads(private_persona_path.read_text(encoding="utf-8"))
             self.private_facts = [{**f, "visibility": "private"} for f in private.get("core_facts", [])]
-        self.model = model
+        self.hosted = hosted or _hosted_from_env()
+        self.model = self.hosted.model if self.hosted else model
         self.llm = ollama.Client(host=ollama_host)
         self.allm = ollama.AsyncClient(host=ollama_host)
         self.db = chromadb.PersistentClient(path=str(chroma_dir))
@@ -189,7 +210,10 @@ class RAGEngine:
         # Rank every visible fact: a keyword hit may sit far down the vector ranking.
         res = self.collection.query(query_embeddings=self.embed([query]), n_results=count, where=where)
         ranked = {
-            i: RetrievedChunk(id=i, text=doc, category=meta.get("category", ""), distance=dist)
+            i: RetrievedChunk(
+                id=i, text=doc, category=meta.get("category", ""), distance=dist,
+                private=meta.get("visibility") != "public",
+            )
             for i, doc, meta, dist in zip(
                 res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
             )
@@ -229,6 +253,8 @@ class RAGEngine:
             *all_replies(self.persona["identity"]["name"]),
             NO_CONTEXT_REPLY,
             BLOCKED_REPLY,
+            UNAVAILABLE_REPLY,
+            BUSY_REPLY,
             *(facts[i] for i in FIXED_ANSWER_IDS if i in facts),
         ]
 
@@ -296,19 +322,42 @@ class RAGEngine:
         messages.append(self._user_message(question, [c.text for c in chunks]))
         return messages
 
-    # ---------- generation (sync: CLI / scripts) ----------
+    # ---------- model ----------
 
-    def answer(self, question: str, k: int = 3) -> str:
-        chunks = self.retrieve(question, k)
-        if not chunks:
-            return self._reply_without_facts(question)
-        if fixed := self._fixed_reply(question, chunks):
-            return fixed
-        msgs = self.build_messages(question, chunks)
-        resp = self.llm.chat(model=self.model, messages=msgs, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE)
-        out = self._reply_filter(chunks)
-        text = out.feed(resp.message.content)
-        return text if out.leaked else text + out.flush()
+    def _guard_hosted(self, chunks: list[RetrievedChunk], history: Conversation | None = None) -> None:
+        """Private facts never leave the machine, whatever the caller asked to retrieve."""
+        private = {c.text for c in chunks if c.private} | {f["text"] for f in self.private_facts}
+        sending = [c.text for c in chunks] + (history.facts() if history else [])
+        if self.hosted and private.intersection(sending):
+            raise ValueError("private facts must not be sent to a hosted model")
+
+    def _generate(self, messages: list[dict]) -> Iterator[str]:
+        if self.hosted:
+            yield from self.hosted.stream(messages, LLM_OPTIONS["temperature"])
+            return
+        for part in self.llm.chat(
+            model=self.model, messages=messages, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE, stream=True
+        ):
+            yield part.message.content or ""
+
+    async def _agenerate(self, messages: list[dict]) -> AsyncIterator[str]:
+        if self.hosted:
+            async for text in self.hosted.astream(messages, LLM_OPTIONS["temperature"]):
+                yield text
+            return
+        stream = await self.allm.chat(
+            model=self.model, messages=messages, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE, stream=True
+        )
+        async for part in stream:
+            yield part.message.content or ""
+
+    @staticmethod
+    def _failure_reply(error: LLMError, anything_shown: bool) -> str:
+        log.warning("hosted model failed: %s", error)
+        reply = BUSY_REPLY if error.busy else UNAVAILABLE_REPLY
+        return f" {reply}" if anything_shown else reply
+
+    # ---------- generation (sync: CLI / scripts) ----------
 
     def stream_answer(self, question: str, k: int = 3) -> Iterator[str]:
         chunks = self.retrieve(question, k)
@@ -318,17 +367,22 @@ class RAGEngine:
         if fixed := self._fixed_reply(question, chunks):
             yield fixed
             return
-        msgs = self.build_messages(question, chunks)
+        self._guard_hosted(chunks)
         out = self._reply_filter(chunks)
-        for part in self.llm.chat(
-            model=self.model, messages=msgs, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE, stream=True
-        ):
-            if safe := out.feed(part.message.content):
-                yield safe
-            if out.leaked:
-                return
+        try:
+            for text in self._generate(self.build_messages(question, chunks)):
+                if safe := out.feed(text):
+                    yield safe
+                if out.leaked:
+                    return
+        except LLMError as exc:
+            yield self._failure_reply(exc, bool(out.sentences.kept))
+            return
         if rest := out.flush():
             yield rest
+
+    def answer(self, question: str, k: int = 3) -> str:
+        return "".join(self.stream_answer(question, k))
 
     # ---------- generation (async: FastAPI) ----------
 
@@ -342,7 +396,7 @@ class RAGEngine:
         self, question: str, chunks: list[RetrievedChunk], history: Conversation | None = None
     ) -> AsyncIterator[str]:
         """Streams the reply. With `history`, earlier turns go into the prompt and this
-        turn is remembered afterwards, unless the reply was blocked or fully dropped."""
+        turn is remembered afterwards, unless the reply failed, was blocked or was fully dropped."""
         if not chunks:
             yield self._reply_without_facts(question)
             return
@@ -352,21 +406,19 @@ class RAGEngine:
             if history is not None:
                 history.add(clean_input(question), [c.text for c in chunks], fixed)
             return
-        stream = await self.allm.chat(
-            model=self.model,
-            messages=self.build_messages(question, chunks, history),
-            options=LLM_OPTIONS,
-            keep_alive=KEEP_ALIVE,
-            stream=True,
-        )
+        self._guard_hosted(chunks, history)
         out = self._reply_filter(chunks, history)
         shown: list[str] = []
-        async for part in stream:
-            if safe := out.feed(part.message.content or ""):
-                shown.append(safe)
-                yield safe
-            if out.leaked:
-                return
+        try:
+            async for text in self._agenerate(self.build_messages(question, chunks, history)):
+                if safe := out.feed(text):
+                    shown.append(safe)
+                    yield safe
+                if out.leaked:
+                    return
+        except LLMError as exc:
+            yield self._failure_reply(exc, bool(shown))
+            return
         if rest := out.flush():
             shown.append(rest)
             yield rest
@@ -374,7 +426,9 @@ class RAGEngine:
             history.add(clean_input(question), [c.text for c in chunks], "".join(shown))
 
     async def awarmup(self) -> None:
-        """Load the model and cache the system-prompt prefix before the first real request."""
+        """Load the local model and cache the system-prompt prefix. Nothing to do when hosted."""
+        if self.hosted:
+            return
         await self.allm.chat(
             model=self.model,
             messages=self.build_messages("Hello", []),

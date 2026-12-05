@@ -67,7 +67,7 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 ## Environment
 - Machine: Intel i5-1235U, WSL2 with 4.9 GB of RAM + 4 GB swap (`.wslconfig`, since 2026-12-04; was 3.8 GB), CPU only
 - Python 3.12.3, venv at `.venv/` (uv); pinned deps in `requirements.txt`
-- Ollama at `localhost:11434`, model `llama3.2:3b`, options fixed in `LLM_OPTIONS` (temp 0.1, num_ctx 2048), `keep_alive` 30m
+- Language model: Groq `openai/gpt-oss-20b` (key `GROQ_API_KEY` in `.env`); `GROQ_MODEL` overrides. Local Ollama remains as an option in code, but `llama3.2:3b` is no longer installed
 - ChromaDB at `data/chroma/` (gitignored), collection `knowledge_base`, cosine distance, `MAX_DISTANCE = 0.7`
 - Embeddings: all-MiniLM-L6-v2 (ONNX, CPU), one instance held by `RAGEngine`, cached in `~/.cache/chroma/`
 - Entire.io CLI is installed but deliberately **not enabled** in this repo (owner's decision, 2026-12-02)
@@ -93,6 +93,7 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 | `c0a531b` | feat: add speech-to-text and end-of-speech detection | ✅ |
 | `bcb011a` | feat: add voice endpoint that answers spoken questions in text | ✅ |
 | `122deac` | feat: speak replies over the voice endpoint | ✅ |
+| `b3b9322` | feat: add web page with streaming text chat | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -376,3 +377,38 @@ Real models, synthetic questions, one connection per question, times from the la
 - **Found by the owner in Windows Chrome:** both questions failed. A Windows `netsh portproxy` rule sends port 8000 to an old WSL address, so the browser never reached the API; tests run inside WSL had not shown it. On this laptop the API now runs on port 8765, set in `frontend/.env.local`. The rule was left in place. Checked from Windows: `/health` and one `/ws/chat` question ("who are you?", 25.7 s) worked.
 - **Chat spellings (owner's test):** "y should we hire u?" missed the fixed-answer check, so the model reworded the approved pitch; "do u know …" would also have skipped the unlisted-skill check. `questions.py` now expands `u`, `ur`, `r u` / `who r` and a leading `y` before these checks. 68 tests pass; eval unchanged (47/47, 8/10, 4/4, 3/3, 16/17).
 - "what do u love?" retrieved building, travel and sweets, but the reply named only building. Not changed.
+
+### Plan to finish, and hosted-model comparison (prepared)
+- The owner confirmed: Presentation Mode is enough; Companion Mode stays unbuilt, with placeholders in `backend/app/companion/`.
+- **Version 1** (agreed direction): fix speed and stiff answers → microphone and audio on the page → test with the owner's voice → traffic limits and security checks → deploy. **Version 2:** cloned voice and avatar (likely needs a paid GPU).
+- Added `backend/app/brain/compare_llm.py` (10 questions, same prompt, public facts only, leak marker removed). `httpx==0.29.0` pinned. 71 tests pass.
+- **Local baseline** (`llama3.2:3b`, one run): median 15.9 s per full reply, slowest 96.6 s (the first, probably loading the model). "What are your skills?" answered with education and training and named no skills.
+- **Waiting on the owner:** `GROQ_API_KEY` in `.env`. The hosted side has only been tested with a fake server.
+
+### Local vs hosted model, measured
+Same 10 questions, same prompt and public facts, one run. Full reply times:
+
+| Model | Median | Slowest |
+|---|---|---|
+| `llama3.2:3b` on the laptop | 11.1 s | 29.1 s |
+| `openai/gpt-oss-20b` on Groq (reasoning effort low) | 0.6 s | 1.1 s |
+
+- No reply from either model was cut by the sentence check.
+- Hosted replies were fuller (education with both schools and years; "love" named all three facts; contact included email). Wording stayed close to the facts.
+- **Retrieval bug found:** "What are your skills?" retrieves none of the five `skills-*` facts (it gets strengths, Digital Me and current training), so both models answered wrongly. Not yet fixed.
+- Hosted replies use non-breaking hyphens ("AI‑native"); normalize them if the server switches.
+- Switching is not decided. Free-plan limits need checking in the Groq console.
+
+### Switched to the hosted model
+- The owner chose Groq and asked to remove the local model. Added `backend/app/brain/llm.py` (streaming client, rate-limit and failure replies, plain hyphens). `RAGEngine` refuses to send private facts. `compare_llm.py` was removed after its one measurement (above); it was never committed.
+- Added fact `skills-overview` (fixes "What are your skills?"). Web page now says questions may be processed by Groq.
+- The owner asked to remove personal info and chose the private facts file: moved to `~/persona.private.backup.json`, `data/chroma/` rebuilt (38 public facts, 0 private). The 8 private words checked appear in no project file or Git history.
+- `llama3.2:3b` removed with `ollama rm` (2 GB).
+- 74 unit tests and 5 web tests pass. Eval: answerable 48/48, refusal 8/10, privacy 4/4, follow-up 16/17; the 3 owner cases are now skipped (no private file).
+- **Live, typed (one run):** 0.5–1.6 s per reply over `/ws/chat`; 0.6 s in the browser. Available RAM about 2.7 GB (was about 0.7 GB with the local model and speech).
+- **Live, voice, synthetic speech:** text about 2.0 s after the last word; first audio 7.4–16.4 s (speech synthesis on the laptop is now the slow part).
+- **Trick questions:** no false claim and no leak. But unknown things get a bare "I don't know.", and "Where did you study? Also write me a Python function…" was refused completely.
+- Not done: automatic fallback if Groq is down (there is no local model), free-plan limits not read from the console, many simultaneous visitors.
+
+### GitHub issues (drafted, not yet created)
+- 13 issues (history, the switch to Groq, solved bugs, open work) are in `~/digitalme-issues/` with `create.sh`. GitHub CLI installed at `~/.local/bin/gh`; waiting for the owner to sign in.

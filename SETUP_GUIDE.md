@@ -4,12 +4,14 @@ Tested on: Windows WSL2 (Linux 6.18), Python 3.12.3, uv, Ollama, CPU only.
 
 ## 1. Local brain ✅ (verified 2026-12-02)
 
-### 1.1 Ollama
-```bash
-curl -fsSL https://ollama.com/install.sh | sh     # install
-ollama pull llama3.2:3b                           # ~2 GB
-curl -s localhost:11434/api/tags                  # check the server is running
+### 1.1 Language model (Groq)
+Create a free API key at console.groq.com and put it in `.env` in the repo root (gitignored; never paste it into a chat):
 ```
+GROQ_API_KEY=your-key-here
+```
+`GROQ_MODEL` overrides the model (default `openai/gpt-oss-20b`). If the key expires or the free limit is reached, visitors get a "try again" reply.
+
+Optional local model instead: install Ollama, `ollama pull llama3.2:3b` (2 GB), and set `LLM_PROVIDER=ollama`. Without a key this local path is used and needs that model.
 
 ### 1.2 Python environment
 ```bash
