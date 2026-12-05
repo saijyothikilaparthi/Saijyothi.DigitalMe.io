@@ -1,54 +1,132 @@
 # Digital Me
 
-A personal digital twin that answers questions about my skills and projects. The goal is a
-real-time avatar that speaks in my cloned voice, built on open-weight models with no paid services (replies are written on Groq's free tier).
+[![Tests](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/actions/workflows/tests.yml/badge.svg)](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/actions/workflows/tests.yml)
 
-**Status: early development.** The local text brain works. Voice in and voice out work through the API with a stock voice, but model-written spoken answers are slow on this laptop. A text chat web page works locally; the avatar is not built yet.
+A personal "digital twin": visitors ask about my projects, skills and studies, by text or voice,
+and it answers in the first person from a list of facts about me. The long-term goal is an avatar
+that looks like me and speaks in my voice.
 
-## Built
-- Retrieval-augmented answers with a local LLM (Groq's hosted `openai/gpt-oss-20b`) and ChromaDB
-- Hybrid retrieval: vector search plus BM25 keyword search
-- Public/private fact split, filtered inside the database query
-- A fixed reply, without calling the LLM, when nothing relevant is found
-- Instant fixed replies to greetings, thanks, goodbyes and "what can I ask?"
-- A code check against claiming unlisted skills (common phrasings only)
-- Project links returned beside answers, taken from the facts and not from the model
-- A word-overlap check that drops reply sentences not supported by the facts
-- Input cleaning and a check that blocks replies leaking the hidden instructions' marker
-- FastAPI server: `GET /health`, `POST /chat`, `WS /ws/chat` (token streaming)
-- Speech-to-text (Faster-Whisper, CPU int8) and end-of-speech detection (Silero VAD), behind `WS /ws/talk`; tested with synthetic speech only
-- Spoken replies (Kokoro-82M, stock voice), with fixed replies synthesized in advance
-- Next.js text chat page (`frontend/`)
+**Status: early development.** It runs on a laptop and is not deployed online yet.
 
-## Planned
-- Voice cloning (F5-TTS)
-- Lip-synced avatar (MuseTalk 1.5) on a Google Colab T4 GPU over an ngrok tunnel
-- Voice in the web page (microphone and playback); an owner-only Campaigning Mode is set aside for now
-- Stronger prompt-injection guardrails and rate limiting
+![The chat page answering questions about skills and projects](docs/images/chat.png)
 
-## Known limitations
-- The model can overstate skills that are close to a listed one, or add details.
-- On a laptop CPU, responses are well short of the 630 ms real-time target.
+## What works
+
+| Feature | State |
+|---|---|
+| Text chat in a web page, with project links and follow-up questions | ✅ Working |
+| Answers only from my facts, and says so when it doesn't know | ✅ Working |
+| Voice in and voice out through the server | 🚧 Tested with synthetic speech only; no microphone in the web page yet |
+| Cloned voice and avatar | 📐 Not started |
+| Online deployment | 📐 Not started (needs rate limits first) |
+
+## How it works
+
+```mermaid
+flowchart LR
+    V[Visitor] -- types --> W[Web page<br/>Next.js]
+    W -- WebSocket --> S[Server<br/>FastAPI]
+    V -. speaks .-> A[Speech to text] -.-> S
+    S --> R[Search the facts<br/>ChromaDB + keywords]
+    R -- nothing relevant --> F[Fixed reply]
+    R -- up to 3 facts --> M[Language model<br/>Groq]
+    M --> C[Safety and fact checks]
+    C --> W
+    C -.-> T[Text to speech] -.-> V
+```
+
+This is **retrieval-augmented generation (RAG)**: find the relevant facts first, then let a language
+model write an answer from only those. Design details are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+| Part | Tool | Runs |
+|---|---|---|
+| Web page | Next.js, React, TypeScript | In the browser |
+| Server | Python, FastAPI | Your machine |
+| Fact search | ChromaDB (all-MiniLM-L6-v2) and BM25 | Your machine |
+| Language model | `openai/gpt-oss-20b` on [Groq](https://console.groq.com) (free tier) | Groq's servers |
+| Speech | Silero VAD, Faster-Whisper, Kokoro-82M | Your machine |
 
 ## Quick start
-Needs Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22 and a free API key from [Groq](https://console.groq.com).
+
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22 and a free
+[Groq API key](https://console.groq.com/keys). It has been tested on Ubuntu under Windows (WSL2).
 
 ```bash
 git clone https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io.git
 cd Saijyothi.DigitalMe.io
-echo 'GROQ_API_KEY=your-key-here' > .env    # gitignored
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/uvicorn backend.app.main:app --port 8000
-```
-Web page, in a second terminal (see [SETUP_GUIDE.md](SETUP_GUIDE.md) if the port differs):
-```bash
-cd frontend && npm install && npm run dev
+cp .env.example .env            # then put your Groq key in .env
 ```
 
+Start the server (the first start downloads the search and speech-to-text models):
+
+```bash
+.venv/bin/uvicorn backend.app.main:app --port 8000
+```
+
+Start the web page in a second terminal, then open http://localhost:3000:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Spoken replies need two extra model files; without them the server answers in text.
+See [SETUP_GUIDE.md](SETUP_GUIDE.md) for that and for troubleshooting.
+
+## Make it your own twin
+
+Replace the identity and `core_facts` in [`data/persona.json`](data/persona.json) with yours, and
+change the name on the page (`frontend/app/page.tsx` and `layout.tsx`). Anything in that file is
+public if you publish your copy. [SETUP_GUIDE.md](SETUP_GUIDE.md) explains how to write facts that
+are found reliably.
+
+## Project layout
+
+```
+backend/app/
+  main.py          server: HTTP and WebSocket endpoints
+  brain/           fact search, prompt, language model, memory
+  guardrails/      input cleaning, leak and fact checks
+  voice/           end-of-speech detection, speech to text, text to speech
+  companion/       placeholders for a private owner mode (not built)
+backend/tests/     server tests
+frontend/          web page
+data/              facts (persona.json) and search test questions
+docs/              screenshot and the first design sketch (old)
+```
+
+## Privacy and safety
+
+- The language model runs on Groq. It receives the visitor's question, recent turns and the facts
+  found for them. Don't type anything private.
+- Facts marked private are never sent to it; the code raises an error if one would be.
+- Visitors can't change what the twin knows.
+- The checks reduce made-up claims but can't rule them out. This is an AI and it can be wrong.
+
+## Known limitations
+
+- Voice replies start late, because speech is generated on the CPU.
+- Wording stays close to the stored facts, and unknown questions get a short "I don't know".
+- There are no rate limits yet, so **don't expose the server to the internet**.
+
+Open problems and finished ones, including why the project moved from a local model to Groq, are in
+the [issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues?q=is%3Aissue).
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). There is **no licence
+file yet**, so please ask before reusing the code elsewhere.
+
 ## Documentation
-- [SETUP_GUIDE.md](SETUP_GUIDE.md): setup, persona editing, troubleshooting
-- [ARCHITECTURE.md](ARCHITECTURE.md): design and measured latency
-- [PROJECT_STATE.md](PROJECT_STATE.md): roadmap and known issues
-- [LEARNING_LOG.md](LEARNING_LOG.md): concepts and lessons
-- [AGENTS.md](AGENTS.md): rules for AI coding agents
+
+| Document | What's in it |
+|---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up, change and submit code |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Design, API and measured speed |
+| [SETUP_GUIDE.md](SETUP_GUIDE.md) | Full setup, editing facts, troubleshooting |
+| [PROJECT_STATE.md](PROJECT_STATE.md) | Roadmap and the detailed work log |
+| [LEARNING_LOG.md](LEARNING_LOG.md) | Concepts and lessons learned |
+| [AGENTS.md](AGENTS.md) | Rules for AI coding agents |

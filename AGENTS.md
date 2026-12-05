@@ -43,7 +43,8 @@ Any AI coding agent (Claude Code, Copilot, Cursor, etc.) working in this repo mu
 | A component, interface, data flow, or latency number changes | `ARCHITECTURE.md` |
 | A dependency, install step, env var, or run command changes | `SETUP_GUIDE.md` + `requirements.txt` |
 | A new concept is learned or a non-obvious bug is fixed | `LEARNING_LOG.md` |
-| A rule or convention changes | `AGENTS.md` |
+| A rule or convention changes | `AGENTS.md` (and `CONTRIBUTING.md` if it affects contributors) |
+| What works, how to start it, or the project layout changes | `README.md` |
 
 ## 6. Standing decisions from the owner
 Progress, results and open questions live in `PROJECT_STATE.md`; this section lists only decisions that constrain how agents work.

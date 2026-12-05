@@ -1,13 +1,13 @@
 # SETUP_GUIDE.md — Digital Me
 
-Tested on: Windows WSL2 (Linux 6.18), Python 3.12.3, uv, Ollama, CPU only.
+Tested on: Windows WSL2 (Linux 6.18), Python 3.12.3, uv, Node 22, CPU only. Commands run from the repo root.
 
-## 1. Local brain ✅ (verified 2026-12-02)
+## 1. Brain ✅
 
 ### 1.1 Language model (Groq)
 Create a free API key at console.groq.com and put it in `.env` in the repo root (gitignored; never paste it into a chat):
-```
-GROQ_API_KEY=your-key-here
+```bash
+cp .env.example .env      # then add your key after GROQ_API_KEY=
 ```
 `GROQ_MODEL` overrides the model (default `openai/gpt-oss-20b`). If the key expires or the free limit is reached, visitors get a "try again" reply.
 
@@ -15,7 +15,6 @@ Optional local model instead: install Ollama, `ollama pull llama3.2:3b` (2 GB), 
 
 ### 1.2 Python environment
 ```bash
-cd ~/Saijyothi.DigitalMe.io
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python -c "import fastapi, uvicorn, chromadb, ollama, pydantic; print('ok')"
@@ -57,7 +56,7 @@ The leak-detection marker is generated once and saved to `data/.canary` (gitigno
 ```bash
 .venv/bin/uvicorn backend.app.main:app --port 8000
 ```
-Startup takes about 40 s the first time, because it loads the model into RAM. Wait for `Application startup complete`.
+Startup loads the search and speech models (the first start downloads them). Wait for `Application startup complete`.
 
 ```bash
 curl localhost:8000/health
@@ -131,8 +130,8 @@ cd -
 - Pronunciation uses `phonemizer` (GPL-3) with eSpeak NG.
 - F5-TTS (voice clone) is not installed.
 
-## 4. Avatar GPU on Colab 📐 (Phase 3)
-Colab T4 notebook running MuseTalk 1.5, exposed through an ngrok WebSocket. Put the ngrok auth token in `.env` as `NGROK_AUTHTOKEN` and never commit it.
+## 4. Avatar 📐
+Not built. Where it will run is undecided; see the GitHub issues.
 
 ## 5. Frontend 🚧 (Phase 4, verified 2026-12-05)
 Needs Node 22 (tested with 22.23.1). Start the API server (section 2), then:
@@ -148,10 +147,10 @@ npm run build && npm start   # production build
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---|---|
-| `ConnectionError` to `localhost:11434` | Ollama isn't running: `ollama serve` |
-| First query hangs for minutes | Embedding model is downloading (one-time) |
-| First answer takes about 60 s | Cold model load. The API server warms the model at startup and keeps it loaded for 30 minutes (`KEEP_ALIVE`) |
+| Server fails at startup mentioning Ollama or a missing model | No Groq key was found, so it tried the local model. Add `GROQ_API_KEY` to `.env` |
+| Every model-written answer is "Sorry, I can't answer that right now" | Groq refused or is unreachable. The server log shows the reason (`401` means a wrong or expired key) |
+| "I'm getting a lot of questions right now" | Groq's free-plan rate limit. Wait a minute |
+| First start hangs for minutes | Models are downloading (one-time) |
 | Every answer is "I don't have that in my knowledge base yet" | No facts were loaded (all still `TODO`) or nothing matched closely enough (`MAX_DISTANCE`) |
-| A request suddenly takes about 40 s again | Something changed `LLM_OPTIONS` (e.g. `num_ctx`), which makes Ollama reload the model. Keep the options fixed |
-| Web page opens but every answer is "Sorry, I couldn't answer that" | The browser can't reach the API. On this laptop a Windows port-forwarding rule takes port 8000 (`netsh interface portproxy show all`). Run the API with `--port 8765` and put `NEXT_PUBLIC_BRAIN_URL=ws://localhost:8765` in `frontend/.env.local` (gitignored), then restart `npm run dev` or rebuild |
-| Port 8000 already in use | An old server is still running: `ps -eo pid,args \| grep "[u]vicorn"` and kill that pid |
+| Web page opens but every answer is "Sorry, I couldn't answer that" | The browser can't reach the server. If something else holds port 8000 (on Windows, check `netsh interface portproxy show all`), run the server with `--port 8765`, set `NEXT_PUBLIC_BRAIN_URL=ws://localhost:8765` in `frontend/.env.local`, and restart `npm run dev` |
+| Port 8000 already in use | An old server is still running: `ps -eo pid,args \| grep "[u]vicorn"` and stop that process |

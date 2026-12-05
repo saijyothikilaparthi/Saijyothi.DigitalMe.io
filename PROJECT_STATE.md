@@ -2,75 +2,54 @@
 
 _Last updated: 2026-12-05_
 
-## Current phase
-**Phase 1 — Local Brain & RAG Backend.** Tasks 1, 2, 2b, 4 and 5 (conversation memory) done. Task 3 in progress: only chunked ingestion of long documents is left. **Phase 2 (voice) started:** STT benchmark, end-of-speech detection and the `/ws/talk` voice endpoint (text reply) done. Spoken replies work over `/ws/talk`; fixed replies start in about 3 s, model-written ones are slow (see session log).
+This file has two parts: the **current state** (first three sections) and a dated **work log** below them. Log entries describe the project as it was then; for example, early entries use a local model that has since been replaced.
+
+## Current state
+Text chat works in a web page, answered by a hosted model on Groq from the owner's public facts. Voice in and out works through the server but not yet in the page. Not deployed.
 
 ## Roadmap
-- [x] **P1.T1** Python venv + baseline deps, persona schema, `RAGEngine` (ChromaDB + Ollama)
-- [x] **P1.T1b** Project docs: `AGENTS.md`, `ARCHITECTURE.md`, `SETUP_GUIDE.md`, `LEARNING_LOG.md`, `PROJECT_STATE.md`
-- [x] **P1.T2** FastAPI app: `/health`, `POST /chat`, `WS /ws/chat`; latency profiling + prompt caching; grounding gate
-- [x] **P1.T2b** Real persona data with a public/private split, enforced in the retrieval query
-- [ ] **P1.T3** (in progress)
-  - [x] Repeatable retrieval eval (now 57 cases)
-  - [x] Hybrid (keyword + vector) retrieval
-  - [x] Reuse one embedding model between queries
-  - [x] Check against claiming unlisted skills; answer introductions
-  - [x] Project links returned beside answers
-  - [ ] Ingestion of longer documents (resume, project READMEs) with chunking (300–500 characters with overlap)
-- [x] **P1.T4** Input canonicalization and a canary check on replies (random token saved in `data/.canary`; `CANARY_TOKEN` overrides)
-- [x] **P1.T5** Conversation memory (L1): last 3 turns per WebSocket connection, follow-up retrieval
-- [ ] **Phase 2** Streaming STT (Faster-Whisper int8) + TTS (Kokoro-82M / F5-TTS)
-  - [x] RAM raised (WSL 4.9 GB + 4 GB swap, confirmed 2026-12-04)
-  - [x] `Transcriber` + model benchmark (`backend/app/voice/stt.py`)
-  - [ ] Choose the model on the owner's own spoken questions (`base.en` provisional)
-  - [x] End-of-speech detection (`backend/app/voice/vad.py`)
-  - [x] `WS /ws/talk` endpoint: 16 kHz PCM in, transcript to the brain, text reply out (tested with synthetic speech only)
-  - [x] `Synthesizer` (Kokoro-82M int8, `backend/app/voice/tts.py`) and speed measurements
-  - [ ] Owner picks a stock voice (samples in `data/media/tts_samples/`)
-  - [x] Spoken replies over `/ws/talk`, fixed replies synthesized in advance (`speaker.py`; tested with synthetic speech only)
-- [ ] **Phase 3** Colab T4 avatar renderer (MuseTalk 1.5) over an ngrok WebSocket
-- [ ] **Phase 4** Public (Presentation) mode, guardrails, Next.js frontend. **Campaigning Mode (owner's private chat, JWT, episodic memory, goals) is set aside** (owner's decision, 2026-12-04); private facts stay filtered out of every endpoint.
+**Version 1: a twin that can be shared**
+- [x] Facts, hybrid search, honesty and safety checks, conversation memory
+- [x] Server with text (`/ws/chat`) and voice (`/ws/talk`) endpoints
+- [x] Web page with text chat
+- [x] Faster, better answers (hosted model)
+- [ ] Microphone and spoken replies in the web page ([issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues) #11)
+- [ ] Test with a real voice (#12)
+- [ ] Rate limits, connection cap, origin check (#9)
+- [ ] Deploy
+
+**Version 2**
+- [ ] Cloned voice and avatar (#13; likely needs a GPU)
+
+**Whenever documents are available:** chunked ingestion of a resume or project READMEs.
+
+Not planned for now: the owner's private Companion Mode (placeholders only).
 
 ## Next action
-1. **Reply speed:** measured on 2026-12-04 (see session log). A lower fixed k is faster but loses answer content, so k stays at 3 (owner's decision, 2026-12-04). Dropping only weak extra facts is noted as an idea, not planned.
-2. ~~Conversation memory~~ done and committed 2026-12-04 (`ed3c39c`).
-3. Phase 2 (voice): `/ws/talk` takes speech and answers in text and speech. **Left:** the owner picks a voice, then `tiny.en` or `base.en` and the silence length using the owner's own recorded questions.
-4. Public web page (`frontend/`): text chat done. **Next:** microphone and audio playback over `/ws/talk`; then rate limits, a connection cap and an origin check; then the avatar placeholder.
-5. **Decide before Phase 3:** where the avatar runs (see the Colab restriction under Known issues).
-6. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
+Microphone and audio playback in the web page (#11).
 
-**Paused 2026-12-04 at the owner's request.** The owner offered to let the agent work in a loop while they are away; that is **not started**. On return the owner will say "go" and answer whether the agent may commit and push each finished component on its own (until then, commit only when asked, per `AGENTS.md` §3).
+**Waiting on the owner:** about 10 recorded questions with their exact words; a choice of stock voice; later a face video, a voice sample, consent to use them, and optionally a resume. Also open: whether to add a licence file.
 
-**Waiting on the owner:**
-- Face video, 10–30 s, facing the camera, steady, good light, talking (avatar).
-- Voice sample, 15–30 s of reading, quiet room, with the exact text (voice clone).
-- About 10 recorded visitor-style questions with the exact words (STT model choice on their accent).
-- Consent to use the face video and voice for the avatar and clone (`AGENTS.md` §4).
-- ngrok auth token, added by the owner to `.env` as `NGROK_AUTHTOKEN` (never pasted in chat).
-- Media goes in `data/media/` (to be gitignored before anything is placed there).
-- Optional: resume and project READMEs; permission to measure `llama3.2:1b` for speed (measure only, not switch).
-- Colab can't be driven by the agent (no Google sign-in): the agent writes the notebook, the owner runs it and pastes back the ngrok URL. Free Colab disconnects after about 90 min idle, 12 h at most.
+## Known issues
+Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues). Details not filed there:
+- The sentence check is word overlap, not fact checking; remembered facts count as sources.
+- Skill, hire and role checks only cover anticipated phrasings.
+- The leak guard only catches the exact marker.
+- 2 of 10 should-refuse search cases (salary, work experience) and 1 follow-up case ("And Django?") fail.
+- A pause longer than about 1.75 s splits a spoken question in two; there is no interrupting a reply.
+- The browser mic may hear the twin's own voice (relevant to #11).
 
-The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
+## Handoff notes
+- Unit tests: `.venv/bin/python -m unittest discover -s backend/tests -t .`
+- Search test: `.venv/bin/python -m backend.app.brain.eval_retrieval -v` (exits 1 while any case fails)
+- Smoke test: `.venv/bin/python -m backend.app.brain.rag_engine "your question"`
+- Running it: see `README.md`. Commit style: see `CONTRIBUTING.md`; no AI attribution lines (`AGENTS.md` §3).
 
-## Today's progress (2026-12-03)
-- **Retrieval:** hybrid search, a repeatable eval, and one reused embedding model (median 345 → 83 ms).
-- **Honesty:** unlisted skills are refused for "Do you know X?" style questions; reply sentences not supported by the facts are dropped.
-- **Safety:** input cleaning and a system-prompt leak guard.
-- **Speed after a restart:** first token 19.8 → 8.4 s (median, model already loaded) by keeping the leak marker.
-- **Content:** Opulence links and README facts; strengths, goals, languages, interests; open to collaboration and client work. **34 public + 4 private facts.**
-- **Visitors beyond recruiters:** fixed replies to greetings, thanks, goodbyes and "what can I ask?".
-- Added `README.md`. The owner tested the twin in a terminal.
-- Latest results: eval **55/57** (answerable 40/40, refusal 8/10, privacy 4/4, owner 3/3); 23 unit tests pass.
-- The greetings, collaboration facts and this update form the commit after `a1a3c53`.
-
-## Environment
-- Machine: Intel i5-1235U, WSL2 with 4.9 GB of RAM + 4 GB swap (`.wslconfig`, since 2026-12-04; was 3.8 GB), CPU only
-- Python 3.12.3, venv at `.venv/` (uv); pinned deps in `requirements.txt`
-- Language model: Groq `openai/gpt-oss-20b` (key `GROQ_API_KEY` in `.env`); `GROQ_MODEL` overrides. Local Ollama remains as an option in code, but `llama3.2:3b` is no longer installed
-- ChromaDB at `data/chroma/` (gitignored), collection `knowledge_base`, cosine distance, `MAX_DISTANCE = 0.7`
-- Embeddings: all-MiniLM-L6-v2 (ONNX, CPU), one instance held by `RAGEngine`, cached in `~/.cache/chroma/`
-- Entire.io CLI is installed but deliberately **not enabled** in this repo (owner's decision, 2026-12-02)
+## Environment (owner's machine)
+- Intel i5-1235U, WSL2 with 4.9 GB RAM + 4 GB swap, CPU only; Python 3.12.3 (uv), Node 22
+- Language model: Groq `openai/gpt-oss-20b` (`GROQ_API_KEY` in `.env`)
+- Server on port 8765 here, because a Windows port-forwarding rule takes 8000
+- Entire.io is deliberately not enabled in this repo (owner's decision, 2026-12-02)
 
 ## Commits
 | Hash | Message | Pushed |
@@ -96,6 +75,8 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 | `b3b9322` | feat: add web page with streaming text chat | ✅ |
 | `85eb666` | feat: write replies with a hosted model on Groq | ✅ |
 
+## Work log
+
 ## Session log — 2026-12-02
 
 ### 1. Foundation (P1.T1, P1.T1b)
@@ -120,43 +101,6 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 - **Retrieval check, 17 questions:** 16 behave as intended (after rewording the contact and frontend facts). Privacy was verified both ways: public mode can't find the mother's name, owner mode can.
 - **Prompt reframe:** "digital twin of X" made the model break character ("I don't have personal experiences like drawing"). Changing it to "You are X… never say you are an AI", plus one example, fixed it and stopped it dropping list items (from naming 1 of 4 AI tools to all 4).
 - Rechecked 5 answers after the reframe: all correct and in character, nothing invented, 3.6–6.1 s total each.
-
-## Known issues
-- **Spoken model-written answers are slow:** first audio 15.7–31 s after the last word, with 1.5–2.8 s gaps between sentences. Synthesis alone is about playback speed, and 1.1–4.2x slower while the LLM writes.
-- **Colab may not be usable for the avatar:** Google's [Colab FAQ](https://research.google.com/colaboratory/faq.html) (read 2026-12-04) disallows "web service offerings not related to interactive compute" and "connecting to remote proxies" on all managed runtimes, and on free ones "bypassing the notebook UI to interact primarily via a web UI". It does not name tunnels. The planned ngrok design needs the owner's decision first.
-- **The twin could hear itself:** with speakers, the browser mic may pick up the reply and treat it as a new question. The web page needs echo cancellation or must pause the mic.
-- **One unexplained slowdown:** late on 2026-12-04 the LLM wrote at 0.3–2.4 tokens/s with speech both on and off. Normal after a restart.
-- **A pause can split a question:** `/ws/talk` joins pieces when speech resumes within about 1.75 s and no reply text has gone out. A longer pause still makes two questions, and two separate questions asked that close together become one. Not checked on human speech.
-- **No interrupting:** speech during a reply is queued as the next question (at most 3 waiting).
-- **`/ws/talk` has no rate limit, origin check or connection cap;** it must not be exposed publicly before those exist.
-- **Noise may be transcribed as words** (a known Whisper habit, not tested here); only an empty transcript is ignored.
-- **End of speech to text is about 1.5 s:** about 650 ms to detect the end plus about 850 ms for `base.en`.
-- **STT is 3.5–6x over its 150 ms budget:** median 0.53 s (`tiny.en`) to 0.87 s (`base.en`) for a 3.2 s question on this CPU. Small next to the LLM's 5 s first token, but partial transcripts while the visitor speaks would cost the same again for each update.
-- **Overclaiming is only blocked for fixed phrasings** ("Do you know X?", "Have you used X?"). "Tell me about your React Native experience" still reaches the model; it answered honestly in one run.
-- **2 of 10 should-refuse questions still get facts** (salary, work experience).
-- **Retrieval is still over its 30 ms budget:** medians of 45–225 ms across today's later eval runs (was 345 ms).
-- **Replies are slow:** about 7 s of prompt reading per new question and 8.4 s median to first token after a restart; model loading adds about 35–40 s. Too slow for voice. WSL memory is tight (about 400 MB free, swap in use).
-- **Memory makes the word-overlap check weaker:** remembered facts count as sources, so "What was your CGPA there?" got "SSC… with 96.1 percent" (96.1 is the Intermediate score). One live run.
-- **"And Django?" after "Do you know React?"** retrieves backend facts: the skill check only knows fixed phrasings, and a short follow-up naming a new skill isn't one.
-- **Ollama's prompt cache is shared:** several visitors at once would push each other's conversations out of the cache, so memory's low cost holds for one conversation at a time.
-- **RAM is the limit:** with the API server and the model loaded, WSL had 34 MB free and 527 MB in swap; live first sentences took 7.9–27.1 s.
-- **The sentence check is word overlap, not fact checking:** a false statement built from words in the facts still passes (e.g. "two projects"). It can also drop harmless rephrasing: "How do you learn new things?" lost both sentences.
-- **Fixed answers only cover anticipated phrasings** of the hire and role questions; other wordings go to the model, which tends to rewrite the pitch and then fall back.
-- **A vague follow-up can match an unrelated fact:** "Tell me more about it" after the hire answer retrieved `contact-email`, so the follow-up retry (which only runs when nothing matches) never happened.
-- **The sentence check delays the first text** until a sentence is complete: 3.0–12.6 s on 11 warm fresh questions.
-- **The leak guard only catches the exact marker.** A paraphrased or partial recital of the instructions would get through.
-- **Opulence live site took 85 s to load** on first request (probably Render's free plan waking).
-- **Embellishment:** much reduced after the reframe, but the 3B model can still add details not in context (seen earlier: "JavaScript", "Rust"). Options: a post-check for words not in the context, more examples, or a larger model on the Colab GPU.
-- **`MAX_DISTANCE = 0.7` is provisional:** true and false vector matches overlap (about 0.64–0.70), so it was left unchanged rather than tuned to the eval set.
-- **Decoding speed:** 3.5–6 tokens/s is borderline for speech.
-
-## Handoff notes
-- `data/persona.private.json` exists **only on this laptop**. Back it up separately; it isn't on GitHub.
-- Unit tests: `.venv/bin/python -m unittest discover -s backend/tests -t .`
-- Retrieval eval: `.venv/bin/python -m backend.app.brain.eval_retrieval -v` (exits 1 while any case fails)
-- Smoke test: `.venv/bin/python -m backend.app.brain.rag_engine "your question"`
-- API: `.venv/bin/uvicorn backend.app.main:app --port 8000` (see `SETUP_GUIDE.md` §2)
-- Commit style: conventional commits authored by the owner, with no AI attribution lines (`AGENTS.md` §3).
 
 ### 4. Persona file repair (end of session)
 - `data/persona.json` on disk had been overwritten by the old placeholder JSON with the raw resume pasted below it (invalid JSON; the API would fail to start). Restored the good version from the git index; the broken copy was saved outside the repo.
@@ -238,6 +182,17 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 - The owner confirmed they are open to both. Added public facts `collab-01` and `client-work-01` (34 public + 4 private facts), with four eval cases.
 - Eval: 55/57 (answerable 40/40, refusal 8/10, privacy 4/4, owner 3/3). Five related LLM answers matched the facts; "How much do you charge?" gets the fallback.
 - Waiting for the owner's own account of how they started coding.
+
+### Summary of 2026-12-03
+- **Retrieval:** hybrid search, a repeatable eval, and one reused embedding model (median 345 → 83 ms).
+- **Honesty:** unlisted skills are refused for "Do you know X?" style questions; reply sentences not supported by the facts are dropped.
+- **Safety:** input cleaning and a system-prompt leak guard.
+- **Speed after a restart:** first token 19.8 → 8.4 s (median, model already loaded) by keeping the leak marker.
+- **Content:** Opulence links and README facts; strengths, goals, languages, interests; open to collaboration and client work. **34 public + 4 private facts.**
+- **Visitors beyond recruiters:** fixed replies to greetings, thanks, goodbyes and "what can I ask?".
+- Added `README.md`. The owner tested the twin in a terminal.
+- Latest results: eval **55/57** (answerable 40/40, refusal 8/10, privacy 4/4, owner 3/3); 23 unit tests pass.
+- The greetings, collaboration facts and this update form the commit after `a1a3c53`.
 
 ## Session log — 2026-12-04
 
@@ -413,3 +368,7 @@ Same 10 questions, same prompt and public facts, one run. Full reply times:
 
 ### GitHub issues
 - Created #1–#13: history and solved problems closed (#1–#6, including why the model moved to Groq, #3), open work #7–#13.
+
+### Repository made contributor-friendly
+- New README (diagram, screenshot, quick start), `CONTRIBUTING.md`, example env files, issue and pull-request templates, a GitHub Actions test workflow; `ARCHITECTURE.md` rewritten for the current design.
+- Checked on a fresh clone: install, 74 server tests, 5 web tests, web build and server start. Server tests also pass with no downloaded models.
