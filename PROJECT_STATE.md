@@ -75,6 +75,7 @@ Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.Digi
 | `b3b9322` | feat: add web page with streaming text chat | ✅ |
 | `85eb666` | feat: write replies with a hosted model on Groq | ✅ |
 | `1964e9a` | docs: make the project clear for visitors and contributors | ✅ |
+| `fdf4128` | feat: talk to the twin from the web page | ✅ |
 
 ## Work log
 
