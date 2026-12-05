@@ -1,5 +1,7 @@
 import unittest
 
+from backend.app.brain.questions import expand_shorthand, fixed_answer_id, is_introduction, names_unlisted_skill
+
 from backend.app.brain.questions import fixed_answer_id, is_introduction
 
 
@@ -36,6 +38,20 @@ class FixedAnswers(unittest.TestCase):
 
     def test_needs_the_fact(self):
         self.assertIsNone(fixed_answer_id("Why should we hire you?", {}))
+
+
+class ShorthandTest(unittest.TestCase):
+    def test_hire_question_in_chat_spelling(self):
+        self.assertEqual(fixed_answer_id("y should we hire u?", {"hire-01": "x"}), "hire-01")
+
+    def test_unlisted_skill_in_chat_spelling(self):
+        self.assertTrue(names_unlisted_skill("do u know React Native?", ["I know React.js."]))
+
+    def test_introduction_in_chat_spelling(self):
+        self.assertTrue(is_introduction("who r u"))
+
+    def test_the_language_r_is_not_expanded(self):
+        self.assertEqual(expand_shorthand("Do you know R?"), "Do you know R?")
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ Any AI coding agent (Claude Code, Copilot, Cursor, etc.) working in this repo mu
 3. **Verify, don't assume.** Run the code (smoke test or unit test) before marking a task done, and record measured numbers, not targets, as results.
 4. **Report honestly.** If something fails, is skipped, or misses its budget, write that down in `PROJECT_STATE.md`.
 5. **Pin dependencies.** Every new package goes into `requirements.txt` with an exact version.
-6. **Layout:** backend code lives in `backend/app/<module>/`, data in `data/`, and docs in the repo root.
+6. **Layout:** backend code lives in `backend/app/<module>/`, the web page in `frontend/` (npm, exact versions in `package.json`), data in `data/`, and docs in the repo root.
 7. **Run modules from the repo root:** `.venv/bin/python -m backend.app.<module>`.
 
 ## 3. Git conventions

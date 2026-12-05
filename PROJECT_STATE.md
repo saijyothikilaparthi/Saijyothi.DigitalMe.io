@@ -35,7 +35,7 @@ _Last updated: 2026-12-05_
 1. **Reply speed:** measured on 2026-12-04 (see session log). A lower fixed k is faster but loses answer content, so k stays at 3 (owner's decision, 2026-12-04). Dropping only weak extra facts is noted as an idea, not planned.
 2. ~~Conversation memory~~ done and committed 2026-12-04 (`ed3c39c`).
 3. Phase 2 (voice): `/ws/talk` takes speech and answers in text and speech. **Left:** the owner picks a voice, then `tiny.en` or `base.en` and the silence length using the owner's own recorded questions.
-4. **Next:** the public Next.js site (mic, chat, audio playback, links, avatar placeholder; Node 22 is installed), then rate limits, a connection cap and an origin check.
+4. Public web page (`frontend/`): text chat done. **Next:** microphone and audio playback over `/ws/talk`; then rate limits, a connection cap and an origin check; then the avatar placeholder.
 5. **Decide before Phase 3:** where the avatar runs (see the Colab restriction under Known issues).
 6. Chunked ingestion (rest of P1.T3) waits for documents such as a resume.
 
@@ -92,6 +92,7 @@ The WSL restart is done (4.9 GB RAM, 4 GB swap, 4.2 GB available at idle).
 | `d3d3bcb` | feat: answer hire and role questions in the owner's words | ✅ |
 | `c0a531b` | feat: add speech-to-text and end-of-speech detection | ✅ |
 | `bcb011a` | feat: add voice endpoint that answers spoken questions in text | ✅ |
+| `122deac` | feat: speak replies over the voice endpoint | ✅ |
 
 ## Session log — 2026-12-02
 
@@ -366,3 +367,12 @@ Real models, synthetic questions, one connection per question, times from the la
 - API process: 810 MB without speech, 1307 MB with it. Available RAM afterwards: 1150 MB and 678 MB. Swap stayed near zero.
 - The evening before, the same kind of test gave 12–49 s with speech both on and off (LLM at 0.3–2.4 tokens/s). Those figures are not comparable; the cause is unknown.
 - Not done: browser or microphone test, human voice, two visitors at once.
+
+### Web page: text chat (Phase 4 started)
+- Added `frontend/` (Next.js 16.5.0, React 19.3.1, TypeScript 5.9.3, plain CSS): one page that streams answers from `/ws/chat`, shows project links, and keeps one socket per visit so follow-ups work. `npm install` reported 0 vulnerabilities; 5 tests pass; production build succeeds.
+- **Tested in headless Chromium against the real API:** the hire answer (1.7 s), "Tell me about Opulence" (77.7 s, once, first model-written answer after server start), the follow-up "Is it live?" (22.2 s) with links, typed HTML shown as text, one socket, no console errors, no sideways scrolling at 375 px, dark mode, and a plain failure message with the server stopped.
+- **Two bugs found only in the browser, fixed:** the page crashed on the first question (a React effect returned `scrollIntoView`'s value), and the newest message scrolled under the input bar.
+- Not done: microphone and audio, reconnecting after the server comes back, other browsers, a real phone.
+- **Found by the owner in Windows Chrome:** both questions failed. A Windows `netsh portproxy` rule sends port 8000 to an old WSL address, so the browser never reached the API; tests run inside WSL had not shown it. On this laptop the API now runs on port 8765, set in `frontend/.env.local`. The rule was left in place. Checked from Windows: `/health` and one `/ws/chat` question ("who are you?", 25.7 s) worked.
+- **Chat spellings (owner's test):** "y should we hire u?" missed the fixed-answer check, so the model reworded the approved pitch; "do u know …" would also have skipped the unlisted-skill check. `questions.py` now expands `u`, `ur`, `r u` / `who r` and a leading `y` before these checks. 68 tests pass; eval unchanged (47/47, 8/10, 4/4, 3/3, 16/17).
+- "what do u love?" retrieved building, travel and sweets, but the reply named only building. Not changed.

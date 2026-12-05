@@ -76,6 +76,8 @@ Takeaways:
 
 - **Ollama's default thread count (6 here, the physical cores WSL reports) was fastest.** 4 threads: first token 4.41 s; 6: 3.02 s; 8: 3.78 s; 12: 3.36 s and writing halved (6.8 → 3.2 tok/s), because the extra threads land on hyperthreads and efficiency cores. Not swapping mattered more: the same questions took 5.1 s to the first token when WSL had 3.8 GB and was in swap.
 
+- **A React effect must return nothing or a cleanup function.** `useEffect(() => el.scrollIntoView(), [x])` crashed in a recent Chromium, where `scrollIntoView` returns a value. Type check, build and unit tests all passed; only a real browser showed it.
+
 ## 3. Streaming STT: Faster-Whisper 🚧 (Phase 2)
 - **Synthesize known replies once.** Where speech synthesis is as slow as playback, audio made at startup is the only way a reply starts at once. Cache only replies whose wording you control, so visitors can't fill the disk.
 - **Check a host's terms before designing around it.** Colab's FAQ restricts proxies and web services, which the tunnel-to-Colab avatar design had assumed were fine.

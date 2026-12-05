@@ -1,0 +1,109 @@
+"use client";
+
+import { type FormEvent, useEffect, useRef, useState } from "react";
+
+import { applyEvent, failOpenTurn, isOpen, MAX_QUESTION_CHARS, newTurn, type Turn } from "../lib/chat.ts";
+
+const BRAIN_URL = process.env.NEXT_PUBLIC_BRAIN_URL ?? "ws://localhost:8000";
+
+const SUGGESTIONS = ["What projects have you built?", "Where did you study?", "Why should we hire you?"];
+
+export default function Home() {
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [draft, setDraft] = useState("");
+  const socket = useRef<WebSocket | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const busy = isOpen(turns.at(-1));
+
+  useEffect(() => () => socket.current?.close(), []);
+  useEffect(() => {
+    // Braces matter: newer browsers return a value here, which React would call as a cleanup.
+    end.current?.scrollIntoView({ block: "end" });
+  }, [turns]);
+
+  // One socket for the visit: the server remembers recent turns per connection.
+  function send(message: string) {
+    const open = socket.current;
+    if (open?.readyState === WebSocket.OPEN) {
+      open.send(message);
+      return;
+    }
+    const ws = new WebSocket(`${BRAIN_URL}/ws/chat`);
+    socket.current = ws;
+    ws.onopen = () => ws.send(message);
+    ws.onmessage = (e) => setTurns((t) => applyEvent(t, JSON.parse(e.data)));
+    ws.onclose = () => {
+      // Ignore a socket that has already been replaced.
+      if (socket.current === ws) setTurns(failOpenTurn);
+    };
+  }
+
+  function ask(text: string) {
+    const question = text.trim();
+    if (!question || busy) return;
+    setTurns((t) => [...t, newTurn(question)]);
+    setDraft("");
+    send(JSON.stringify({ question }));
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    ask(draft);
+  }
+
+  return (
+    <main>
+      <header>
+        <h1>Sai Jyothi Kilaparthi</h1>
+        <p>You&apos;re chatting with my digital twin, an AI that answers from facts about me. It can make mistakes.</p>
+      </header>
+
+      <section aria-live="polite" className="turns">
+        {turns.map((turn, i) => (
+          <article key={i}>
+            <p className="question">{turn.question}</p>
+            <div className={`answer ${turn.status}`}>
+              <p>{turn.answer || (turn.status === "waiting" ? "Thinking… this can take a minute or more." : "")}</p>
+              {turn.links.length > 0 && turn.status === "done" && (
+                <ul>
+                  {turn.links.map((link) => (
+                    <li key={link.url}>
+                      <a href={link.url} target="_blank" rel="noreferrer">
+                        {link.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </article>
+        ))}
+        <div ref={end} className="end" />
+      </section>
+
+      <footer>
+        {turns.length === 0 && (
+          <div className="suggestions">
+            {SUGGESTIONS.map((s) => (
+              <button key={s} type="button" onClick={() => ask(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        <form onSubmit={submit}>
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            maxLength={MAX_QUESTION_CHARS}
+            placeholder="Ask me about my work"
+            aria-label="Your question"
+          />
+          <button type="submit" disabled={busy || !draft.trim()}>
+            Ask
+          </button>
+        </form>
+      </footer>
+    </main>
+  );
+}

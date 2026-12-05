@@ -132,8 +132,16 @@ cd -
 ## 4. Avatar GPU on Colab 📐 (Phase 3)
 Colab T4 notebook running MuseTalk 1.5, exposed through an ngrok WebSocket. Put the ngrok auth token in `.env` as `NGROK_AUTHTOKEN` and never commit it.
 
-## 5. Frontend 📐 (Phase 4)
-Next.js client. Not created yet.
+## 5. Frontend 🚧 (Phase 4, verified 2026-12-05)
+Needs Node 22 (tested with 22.23.1). Start the API server (section 2), then:
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:3000
+npm test           # event handling
+npm run build && npm start   # production build
+```
+`NEXT_PUBLIC_BRAIN_URL` sets the API address (default `ws://localhost:8000`). It is fixed at build time. A page served over HTTPS needs a `wss://` address.
 
 ## Troubleshooting
 | Symptom | Cause / fix |
@@ -143,4 +151,5 @@ Next.js client. Not created yet.
 | First answer takes about 60 s | Cold model load. The API server warms the model at startup and keeps it loaded for 30 minutes (`KEEP_ALIVE`) |
 | Every answer is "I don't have that in my knowledge base yet" | No facts were loaded (all still `TODO`) or nothing matched closely enough (`MAX_DISTANCE`) |
 | A request suddenly takes about 40 s again | Something changed `LLM_OPTIONS` (e.g. `num_ctx`), which makes Ollama reload the model. Keep the options fixed |
+| Web page opens but every answer is "Sorry, I couldn't answer that" | The browser can't reach the API. On this laptop a Windows port-forwarding rule takes port 8000 (`netsh interface portproxy show all`). Run the API with `--port 8765` and put `NEXT_PUBLIC_BRAIN_URL=ws://localhost:8765` in `frontend/.env.local` (gitignored), then restart `npm run dev` or rebuild |
 | Port 8000 already in use | An old server is still running: `ps -eo pid,args \| grep "[u]vicorn"` and kill that pid |

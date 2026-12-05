@@ -10,3 +10,10 @@ data/.canary
 # Owner recordings and generated audio
 data/media/
 data/tts_cache/
+
+# Web frontend
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
+frontend/tsconfig.tsbuildinfo
+frontend/.env.local

@@ -62,9 +62,26 @@ _ROLE_NAMED = re.compile(
 )
 
 
+# Chat spellings visitors type. "r" and "y" are only expanded where they can't be
+# something else ("Do you know R?").
+_SHORTHAND = [
+    (re.compile(r"\bu\b", re.IGNORECASE), "you"),
+    (re.compile(r"\bur\b", re.IGNORECASE), "your"),
+    (re.compile(r"\br(?= you\b)|(?<=\bwho )r\b", re.IGNORECASE), "are"),
+    (re.compile(r"^(\W*)y\b", re.IGNORECASE), r"\1why"),
+]
+
+
+def expand_shorthand(question: str) -> str:
+    for pattern, full in _SHORTHAND:
+        question = pattern.sub(full, question)
+    return question
+
+
 def fixed_answer_id(question: str, facts: dict[str, str]) -> str | None:
     """The id of the fact to give verbatim for this question, if it is one of the
     fixed-answer questions and that fact is visible."""
+    question = expand_shorthand(question)
     if _HIRE.search(question):
         fact_id = "hire-01"
     elif _ROLE.search(question):
@@ -84,12 +101,12 @@ def _words(text: str) -> list[str]:
 
 
 def is_introduction(question: str) -> bool:
-    return bool(_INTRODUCTION.match(question))
+    return bool(_INTRODUCTION.match(expand_shorthand(question)))
 
 
 def names_unlisted_skill(question: str, facts: list[str]) -> bool:
     """True if a skill question names something that no fact mentions."""
-    match = _SKILL_QUESTION.search(question)
+    match = _SKILL_QUESTION.search(expand_shorthand(question))
     if not match:
         return False
     what = match["what"].strip()

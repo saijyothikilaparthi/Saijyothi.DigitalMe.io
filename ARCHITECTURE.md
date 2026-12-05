@@ -8,7 +8,7 @@ A real-time AI digital twin that looks like the owner (a lip-synced neural avata
 ## 2. Topology
 
 ```
- Browser (Next.js) 📐
+ Browser (Next.js) 🚧 text chat
    │  mic audio ▲ avatar video + audio
    ▼            │
  ┌──────────────────────────── Local laptop (CPU) ────────────────────────────┐
@@ -106,6 +106,8 @@ The engine is created once in the FastAPI `lifespan` hook: it syncs persona fact
 | `backend/app/voice/speaker.py` | `Speaker`: fixed replies synthesized in advance and cached in `data/tts_cache/`; others on demand |
 | `backend/app/voice/talk.py` | `TalkSession`: one voice conversation (turns, split-question joining, events) |
 | `backend/tests/` | Unit tests |
+| `frontend/app/page.tsx` | Public chat page: one `/ws/chat` socket per visit |
+| `frontend/lib/chat.ts` | Server events → what the page shows (tested in `chat.test.ts`) |
 | `data/.canary` | Saved leak-detection marker (gitignored) |
 | `backend/app/brain/small_talk.py` | Fixed replies for greetings, thanks, goodbyes and "what can I ask?" |
 | `backend/app/brain/eval_retrieval.py` | Retrieval eval over `data/eval_questions.json` |
