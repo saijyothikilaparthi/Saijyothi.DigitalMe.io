@@ -56,8 +56,9 @@ header .notice { font-size: 0.85rem; }
 .answer p { margin: 0; white-space: pre-wrap; }
 .answer.waiting, .answer.failed { color: var(--muted); }
 .answer ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+.answer .topics { margin-top: 0.4rem; color: var(--muted); font-size: 0.8rem; }
 a { color: var(--accent); }
-.end { scroll-margin-bottom: 11rem; } /* keeps the newest message above the input bar */
+.end { scroll-margin-bottom: 14rem; } /* keeps the newest message above the input bar and suggestions */
 footer { position: sticky; bottom: 0; padding: 0.75rem 0 1rem; background: var(--bg); }
 .audience { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-bottom: 0.6rem; color: var(--muted); font-size: 0.85rem; }
 .audience button { padding: 0.25rem 0.7rem; border-radius: 1rem; }

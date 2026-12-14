@@ -41,6 +41,7 @@ from backend.app.brain.questions import (
     fixed_answer_id,
     is_general_tech_question,
     is_introduction,
+    looks_like_a_question,
     names_unlisted_skill,
     wants_contact,
 )
@@ -70,7 +71,14 @@ LLM_OPTIONS = {"temperature": 0.1, "num_ctx": 2048}
 KEEP_ALIVE = "30m"
 # Returned without calling the LLM when retrieval finds nothing relevant. A 3B model
 # ignores "say you don't know" instructions and invents facts, so this gate is in code.
-NO_CONTEXT_REPLY = "I don't have that in my knowledge base yet, so I'd rather not guess."
+# A follow-up whose own best match is closer than this keeps its own results.
+FOLLOW_UP_STRONG = 0.35
+NO_CONTEXT_REPLY = (
+    "I haven't shared that here yet, so I'd rather not guess. "
+    "You could ask me about my projects, skills, studies or goals instead."
+)
+# No fact matched and the message didn't read as a question: probably misheard or unclear.
+UNCLEAR_REPLY = "Sorry, I didn't quite catch that. Could you say it again, or ask it another way?"
 # Shown when the hosted model can't be reached.
 UNAVAILABLE_REPLY = "Sorry, I can't answer that right now. Please try again in a little while."
 BUSY_REPLY = "I'm getting a lot of questions right now. Please try again in a minute."
@@ -209,11 +217,24 @@ class RAGEngine:
         if stated and rest:
             audience, query = stated, rest
         found = self._search(query, k, include_private, audience)
-        if found == [] and is_follow_up(query):
+        # A follow-up that matched nothing, or only weakly, is searched again with an earlier
+        # question joined on. Weak matches by themselves used to stop that ("Is it live?"
+        # matched a speech fact instead of going back to the project just asked about).
+        weak = not found or min(c.distance for c in found) > FOLLOW_UP_STRONG
+        if found is not None and weak and is_follow_up(query):
+            # Newest first; an earlier question that is itself a follow-up ("What tech did you
+            # use for it?") may not name the topic, so keep going back for a strong match.
+            best = None
             for earlier in previous or []:
-                found = self._search(f"{clean_input(earlier)} {query}", k, include_private, audience)
-                if found != []:
-                    break
+                joined = self._search(f"{clean_input(earlier)} {query}", k, include_private, audience)
+                if not joined:
+                    continue
+                if min(c.distance for c in joined) <= FOLLOW_UP_STRONG:
+                    return joined
+                if best is None or min(c.distance for c in joined) < min(c.distance for c in best):
+                    best = joined
+            if best:
+                return best
         return found or []
 
     def _search(self, query: str, k: int, include_private: bool, audience: str) -> list[RetrievedChunk] | None:
@@ -272,12 +293,25 @@ class RAGEngine:
         found = {link["url"]: link for f in facts if f["id"] in ids for link in f.get("links", [])}
         return list(found.values())
 
+    def topics_for(self, chunks: list[RetrievedChunk], reply: str | None = None) -> list[str]:
+        """Readable names for what the retrieved facts are about ("AI Varta", "Skills"),
+        in retrieval order without repeats, so the page can say where an answer came from.
+        A fact's own "topic" wins; otherwise its category is used. Given the finished reply,
+        none are named when it is a reply that used no facts (the sentence check dropped
+        everything, a blocked leak, or the model being unavailable)."""
+        if reply is not None and reply.strip() in {NO_CONTEXT_REPLY, BLOCKED_REPLY, UNAVAILABLE_REPLY, BUSY_REPLY}:
+            return []
+        facts = {f["id"]: f for f in self.persona.get("core_facts", []) + self.private_facts}
+        topics = (facts.get(c.id, {}).get("topic") or c.category.capitalize() for c in chunks)
+        return list(dict.fromkeys(t for t in topics if t))
+
     def fixed_replies(self) -> list[str]:
         """Replies whose exact wording is known in advance. Public facts only."""
         facts = {f["id"]: f["text"] for f in self.persona.get("core_facts", []) if f.get("visibility") == "public"}
         return [
             *all_replies(self.persona["identity"]["name"]),
             NO_CONTEXT_REPLY,
+            UNCLEAR_REPLY,
             GENERAL_QUESTION_REPLY,
             BLOCKED_REPLY,
             UNAVAILABLE_REPLY,
@@ -311,7 +345,9 @@ class RAGEngine:
 
     def _reply_without_facts(self, question: str) -> str:
         """When nothing is retrieved the model is not called."""
-        return self._small_talk(question) or NO_CONTEXT_REPLY
+        if reply := self._small_talk(question):
+            return reply
+        return NO_CONTEXT_REPLY if looks_like_a_question(question) else UNCLEAR_REPLY
 
     def _reply_filter(self, chunks: list[RetrievedChunk], history: Conversation | None = None) -> ReplyFilter:
         # Sources are what the model was given: the facts (this turn's and the remembered

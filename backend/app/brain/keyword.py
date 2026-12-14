@@ -33,7 +33,16 @@ def tokenize(text: str) -> list[str]:
     found = re.findall(r"[a-z0-9+#]+(?:-[a-z0-9+#]+)*", text.lower())
     words = (w for w in found if len(w) > 1 and w not in STOPWORDS)
     stems = (w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
-    return [ALIASES.get(w, w) for w in stems]
+    return [ALIASES.get(w, w) for w in map(_verb_stem, stems)]
+
+
+def _verb_stem(word: str) -> str:
+    """'learned', 'learning' -> 'learn'; 'building' -> 'build'. Only when a stem of 4+
+    letters is left, so 'need', 'red' and 'king' stay as they are."""
+    for suffix in ("ing", "ed"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4 and "-" not in word:
+            return word[: -len(suffix)]
+    return word
 
 
 def keyword_search(query: str, docs: dict[str, str]) -> list[str]:

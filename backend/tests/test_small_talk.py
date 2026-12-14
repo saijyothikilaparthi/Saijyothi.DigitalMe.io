@@ -24,7 +24,13 @@ class SmallTalk(unittest.TestCase):
         for expected, messages in {
             "anything else you'd like": ["okay", "Ok.", "k", "Okay, got it.", "cool", "that's nice", "Hmm", "i see"],
             "Goodbye": ["see u", "See you.", "see ya later", "okay bye", "ok thanks, bye", "no thanks", "that's all", "take care"],
-            "You're welcome": ["thanks", "okay thank you", "great, thanks so much"],
+            "You're welcome": ["thanks", "okay thank you", "great, thanks so much", "Thanks for having us.",
+                               "thank you for your time", "thanks for the chat"],
+            "going well": ["how's your day?", "Hi, how is it going", "what's up", "sup", "how have you been?"],
+            "Nice to meet you too": ["nice to meet you", "Hello, glad to meet you!", "pleased to meet you"],
+            "chatting with you": ["what are you doing?", "what r u up to now"],
+            "kind of you": ["You are great", "you're really impressive", "Nice work!", "great project",
+                            "Your project is amazing", "I like it", "ok I love your work, thanks"],
             "what would you like": ["yes", "sure please"],
         }.items():
             for m in messages:

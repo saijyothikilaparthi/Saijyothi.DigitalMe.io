@@ -8,13 +8,14 @@ export type VoiceEvent =
   | { type: "speech_start" | "speech_end" | "no_speech"; turn: number }
   | { type: "transcript"; turn: number; text: string }
   | { type: "sources"; turn: number; links: Link[] }
+  | { type: "topics"; turn: number; topics: string[] }
   | { type: "token"; turn: number; text: string }
   | { type: "audio"; turn: number; sample_rate: number; pcm: string }
   | { type: "done"; turn: number }
   | { type: "error"; detail: string };
 
 export function applyVoiceEvent(turns: Turn[], session: number, event: VoiceEvent): Turn[] {
-  if (event.type !== "transcript" && event.type !== "sources" && event.type !== "token" && event.type !== "done") {
+  if (event.type !== "transcript" && event.type !== "sources" && event.type !== "topics" && event.type !== "token" && event.type !== "done") {
     return turns;
   }
   const voiceId = `${session}:${event.turn}`;

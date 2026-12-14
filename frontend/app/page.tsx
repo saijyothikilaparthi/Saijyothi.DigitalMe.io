@@ -15,7 +15,9 @@ export default function Home() {
   const end = useRef<HTMLDivElement>(null);
   const [audience, setAudience] = useState<AudienceId>("visitor");
   const voice = useVoice(BRAIN_URL, setTurns, audience);
-  const suggestions = AUDIENCES.find((a) => a.id === audience)!.ask;
+  // Suggestions stay after each answer; ones already asked are dropped.
+  const asked = new Set(turns.map((t) => t.question.toLowerCase()));
+  const suggestions = AUDIENCES.find((a) => a.id === audience)!.ask.filter((s) => !asked.has(s.toLowerCase()));
   const talking = voice.state !== "off";
   const busy = talking || isOpen(turns.at(-1));
   const voiceStatus = {
@@ -81,7 +83,11 @@ export default function Home() {
             <p className="question">{turn.question}</p>
             <div className={`answer ${turn.status}`}>
               <p>{turn.answer || (turn.status === "waiting" ? "Thinking…" : "")}</p>
-              {turn.links.length > 0 && turn.status === "done" && (
+              {turn.topics.length > 0 && turn.status === "done" && (
+                <p className="topics">Answered from: {turn.topics.join(" · ")}</p>
+              )}
+              {/* Links, like topics, only for answers that used facts. */}
+              {turn.links.length > 0 && turn.topics.length > 0 && turn.status === "done" && (
                 <ul>
                   {turn.links.map((link) => (
                     <li key={link.url}>
@@ -107,10 +113,10 @@ export default function Home() {
             </button>
           ))}
         </div>
-        {turns.length === 0 && (
+        {suggestions.length > 0 && !talking && (
           <div className="suggestions">
             {suggestions.map((s) => (
-              <button key={s} type="button" onClick={() => ask(s)}>
+              <button key={s} type="button" disabled={busy} onClick={() => ask(s)}>
                 {s}
               </button>
             ))}

@@ -1,4 +1,4 @@
-"""Fixed replies for the name, greetings, thanks, goodbyes and "what can I ask?".
+"""Fixed replies for the name, greetings, thanks, compliments, goodbyes and "what can I ask?".
 
 Visitors aren't all asking about facts. These messages match no fact, so without
 this they get "I'd rather not guess". Only a whole message matches: "Hi, what are
@@ -13,7 +13,11 @@ TOPICS = "my projects, skills, studies, goals, interests and working together"
 _NAME_CALLS = r"(?:\s+(?:there|sai|jyothi|sai jyothi))?"
 _YOUR = r"(?:your|ur)(?: (?:full|good))?"
 _OKAY_FIRST = r"(?:(?:ok(?:ay)?|alright|cool|great|fine)\W+)?"
-_THANKS = r"(?:thanks|thank (?:you|u))(?: (?:so|very) much)?"
+_THANKS = (
+    r"(?:thanks|thank (?:you|u))(?: (?:so|very) much)?"
+    r"(?: for (?:having (?:me|us)|your time|the (?:chat|info|information|answers?)|chatting|talking|sharing|answering|everything))?"
+)
+_PRAISE = r"(?:so |really |very |quite )?(?:great|awesome|amazing|impressive|smart|brilliant|cool|nice|good|excellent|wonderful|fantastic)"
 _BYE = r"(?:bye+|goodbye|good bye|see (?:you|u|ya)(?: (?:later|soon|again))?|good night|take care)"
 _ACK = (
     r"(?:ok(?:ay)?|k+|alright|all right|fine|cool|nice|great|good|super|awesome|perfect|wow|hmm+|"
@@ -35,8 +39,30 @@ _PATTERNS = [
         "Thanks for asking! What would you like to know? You can ask me about {topics}.",
     ),
     (
+        rf"(?:(?:hi|hello|hey){_NAME_CALLS}\W+)?(?:how(?:'?s| is) (?:your day|it going|life|everything)(?: going)?|"
+        r"what'?s up|wh?at'?s? ?up|sup|wassup|how (?:have|'?ve) (?:you|u) been)",
+        "It's going well, thanks for asking! What would you like to know about me?",
+    ),
+    (
+        rf"(?:(?:hi|hello|hey){_NAME_CALLS}\W+)?(?:(?:it'?s )?(?:nice|good|great|glad) to meet (?:you|u)(?: too)?|"
+        r"pleased to meet (?:you|u)|nice meeting (?:you|u))",
+        "Nice to meet you too! You can ask me about {topics}.",
+    ),
+    (
+        r"what (?:are|r) (?:you|u) (?:doing|up to)(?: (?:now|right now|today))?",
+        "Right now I'm chatting with you! You can ask me about {topics}.",
+    ),
+    (
         rf"{_OKAY_FIRST}{_THANKS}",
         "You're welcome! Feel free to ask me anything else.",
+    ),
+    (
+        # "You are great", "Your project is impressive", "Nice work", "I like it". Never a question
+        # ("good projects?" asks about them).
+        rf"(?!.*\?){_OKAY_FIRST}(?:(?:you(?: are|'re)|ur|u r|your (?:work|projects?|twin|website|site) (?:is|are)) {_PRAISE}|"
+        rf"{_PRAISE} (?:work|job|projects?|twin|bot|website|site)|i (?:really )?(?:like|love) (?:it|this|your (?:work|projects?|twin)))"
+        rf"(?:\W+{_THANKS})?",
+        "Thank you, that's kind of you! Is there anything else you'd like to know?",
     ),
     (
         # Also "okay thanks, bye" and "no thanks".

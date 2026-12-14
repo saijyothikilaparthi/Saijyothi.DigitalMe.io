@@ -6,7 +6,7 @@ Endpoints
 - GET  /health   liveness + knowledge-base size
 - POST /chat     one-shot answer (JSON in, JSON out)
 - WS   /ws/chat  streaming tokens; client sends {"question": "...", "k": 3}
-                 server replies {"type":"sources", "links": [...]} -> many {"type":"token"} -> {"type":"done"}
+                 server replies {"type":"sources", "links": [...]} -> many {"type":"token"} -> {"type":"topics"} -> {"type":"done"}
                  Each connection remembers its last few turns (RAM only), so follow-ups work.
                  POST /chat is stateless.
 - WS   /ws/talk  voice in, text and speech out; client sends binary 16 kHz mono 16-bit PCM and
@@ -72,6 +72,7 @@ class ChatResponse(BaseModel):
     answer: str
     sources: list[Source]
     links: list[Link]
+    topics: list[str]
     ttft_ms: float
     total_ms: float
 
@@ -101,7 +102,7 @@ async def lifespan(app: FastAPI):
     engine.ingest_persona()
     await engine.awarmup()
     app.state.engine = engine
-    stt = Transcriber()
+    stt = Transcriber(hotwords=engine.persona.get("speech_hints"))
     stt.warmup()
     app.state.stt = stt
     # One transcription at a time across all connections: each already uses 4 threads.
@@ -160,7 +161,8 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     return ChatResponse(
         answer="".join(parts),
         sources=_sources(chunks),
-        links=engine.links_for(chunks),
+        links=engine.links_for(chunks) if engine.topics_for(chunks, "".join(parts)) else [],
+        topics=engine.topics_for(chunks, "".join(parts)),
         ttft_ms=round((ttft or total) * 1000, 1),
         total_ms=round(total * 1000, 1),
     )
@@ -208,10 +210,14 @@ async def ws_chat(ws: WebSocket) -> None:
             )
 
             ttft = None
+            parts: list[str] = []
             async for tok in engine.astream(req.question, chunks, conversation):
                 if ttft is None:
                     ttft = time.perf_counter() - t0
+                parts.append(tok)
                 await ws.send_json({"type": "token", "text": tok})
+            # Sent after the reply, when it's known whether any facts were used.
+            await ws.send_json({"type": "topics", "topics": engine.topics_for(chunks, "".join(parts))})
 
             total = time.perf_counter() - t0
             await ws.send_json(
@@ -248,8 +254,11 @@ async def ws_talk(ws: WebSocket) -> None:
         chunks = await engine.aretrieve(question, previous=conversation.questions(), audience=conversation.audience)
         sources = [s.model_dump() for s in _sources(chunks)]
         yield "sources", {"sources": sources, "links": engine.links_for(chunks)}
+        parts: list[str] = []
         async for tok in engine.astream(question, chunks, conversation):
+            parts.append(tok)
             yield "token", {"text": tok}
+        yield "topics", {"topics": engine.topics_for(chunks, "".join(parts))}
 
     speaker: Speaker | None = ws.app.state.speaker
     session = TalkSession(

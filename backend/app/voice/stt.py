@@ -39,10 +39,14 @@ def pcm16_to_float(pcm: bytes) -> np.ndarray:
 class Transcriber:
     """One loaded Whisper model, reused for every utterance."""
 
-    def __init__(self, model: str = DEFAULT_MODEL, threads: int = 4) -> None:
+    def __init__(self, model: str = DEFAULT_MODEL, threads: int = 4, hotwords: list[str] | None = None) -> None:
         from faster_whisper import WhisperModel  # heavy import, keep it lazy
 
         self.model_name = model
+        # Names Whisper has never heard ("AI Karyashala" came out as "A.I. Carrier Shala").
+        # Measured on 8 spoken questions: 1 of 8 names right without hints, 8 of 8 with them;
+        # silence, noise and unrelated speech still came out empty or as said.
+        self.hotwords = ", ".join(hotwords) if hotwords else None
         self.model = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=threads)
 
     def transcribe(self, audio: np.ndarray) -> Transcript:
@@ -55,6 +59,7 @@ class Transcriber:
             condition_on_previous_text=False,
             without_timestamps=True,
             vad_filter=False,                 # the caller decides where speech ends
+            hotwords=self.hotwords,
         )
         text = " ".join(s.text.strip() for s in segments).strip()  # segments is lazy: work happens here
         return Transcript(text, len(audio) / SAMPLE_RATE, (time.perf_counter() - start) * 1000)

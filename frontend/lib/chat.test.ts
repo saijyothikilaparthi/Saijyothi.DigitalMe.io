@@ -39,3 +39,15 @@ test("events after an answer is finished change nothing", () => {
   assert.equal(applyEvent(finished, { type: "token", text: "late" }), finished);
   assert.equal(failOpenTurn(finished), finished);
 });
+
+test("topics sent after the reply are kept with the answer", () => {
+  let turns = applyEvent(start(), { type: "sources", links: [] });
+  turns = applyEvent(turns, { type: "token", text: "I know SQLite." });
+  turns = applyEvent(turns, { type: "topics", topics: ["Skills", "AI Varta"] });
+  assert.deepEqual(turns[0].topics, ["Skills", "AI Varta"]);
+});
+
+test("an answer without a topics event names no topics", () => {
+  const turns = applyEvent(start(), { type: "done" });
+  assert.deepEqual(turns[0].topics, []);
+});

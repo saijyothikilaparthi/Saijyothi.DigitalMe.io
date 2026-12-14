@@ -206,3 +206,19 @@ def names_unlisted_skill(question: str, facts: list[str]) -> bool:
         if phrase and not any(f" {phrase} " in h for h in haystacks):
             return True
     return False
+
+
+# When no fact matches, a message shaped like a question or a request was understood but
+# isn't covered; anything else ("Careful, school.", background speech turned into words)
+# was probably not understood, so the visitor is asked to say it again.
+_ASKS = re.compile(
+    r"\?|^\W*(?:what|what's|whats|who|whom|whose|where|when|why|how|which|do|does|did|are|is|was|were|am|"
+    r"can|could|would|will|should|shall|may|might|have|has|had|tell|explain|describe|show|give|list|share|"
+    r"talk|introduce|please|i (?:want|would like|'d like) to know|any)\b|\b(?:you|your|yours|yourself|u|ur)\b",
+    re.IGNORECASE,
+)
+
+
+def looks_like_a_question(message: str) -> bool:
+    """True if the message reads as a question or request to the twin (see _ASKS)."""
+    return bool(_ASKS.search(message))

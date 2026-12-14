@@ -23,6 +23,20 @@ NEUTRAL = frozenset(
     fact mention mentioned provide provided context question detail know sorry""".split()
 )
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+# A bare "I don't know" written by the model. At the start of a reply it is dropped, so a
+# reply that is only this becomes the twin's own fallback (which says what to ask instead)
+# and names no facts. "I don't know React Native." is a real answer and doesn't match.
+_NON_ANSWER = re.compile(
+    r"(?:sorry,? )?(?:i (?:don't|do not) know(?: (?:that|this|the answer|about that|for sure))?|"
+    r"i(?:'m| am) not (?:sure|certain)(?: about (?:that|this))?|"
+    r"i (?:don't|do not) have (?:that|this|any|enough)? ?(?:information|info|details?)(?: (?:on|about) (?:that|this))?|"
+    r"i (?:can't|cannot) (?:say|answer that))"
+)
+
+
+def is_non_answer(sentence: str) -> bool:
+    text = sentence.lower().replace("’", "'").strip().rstrip(".!?").strip()
+    return bool(_NON_ANSWER.fullmatch(text))
 
 
 def _stem(word: str) -> str:
@@ -61,7 +75,7 @@ class SentenceFilter:
         sentence = sentence.strip()
         if not sentence:
             return ""
-        if not is_supported(sentence, self.known):
+        if not is_supported(sentence, self.known) or (self.kept == 0 and is_non_answer(sentence)):
             self.dropped.append(sentence)
             return ""
         self.kept += 1
