@@ -35,8 +35,8 @@ def clean_input(text: str) -> str:
 def load_canary(path: Path) -> str:
     """Random marker placed in the system prompt. CANARY_TOKEN overrides it.
 
-    Saved to `path` so it survives restarts: a changed system prompt makes Ollama
-    read the whole prompt again instead of reusing its cache.
+    Saved to `path` so it survives restarts and the system prompt stays the same (a
+    provider can then reuse its prompt cache). Set CANARY_TOKEN where files don't persist.
     """
     if token := os.getenv("CANARY_TOKEN"):
         return token

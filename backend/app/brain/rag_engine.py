@@ -1,20 +1,13 @@
-"""Local RAG brain for Digital Me.
+"""RAG brain for Digital Me.
 
 Flow:  question -> hybrid retrieval (vector + keyword) -> prompt(persona rules + context)
        -> language model -> answer
 
-The model is Groq's hosted one when GROQ_API_KEY is set (see llm.py), otherwise
-local Ollama. LLM_PROVIDER=ollama forces the local one.
-
+- The model is Groq's hosted one (see llm.py); GROQ_API_KEY must be set to answer.
+  Search works without it (the retrieval eval and tests don't need a key).
 - ChromaDB persists to data/chroma/ and embeds text with its built-in
   all-MiniLM-L6-v2 ONNX model (CPU, ~80 MB download on first run).
-- Ollama serves llama3.2:3b on localhost:11434.
-
-Latency notes (see LEARNING_LOG.md, "LLM serving with Ollama"):
-- The system prompt is static so Ollama can reuse its cached prefix across
-  requests; only retrieved context + question are new tokens to prefill.
-- LLM_OPTIONS must stay identical between calls: changing num_ctx forces a
-  full model reload (~35 s on this laptop).
+- The system prompt is static, so a provider's prompt cache can reuse it.
 """
 
 from __future__ import annotations
@@ -22,13 +15,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import chromadb
-import ollama
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
 from backend.app.brain.keyword import keyword_search
@@ -59,16 +50,13 @@ CHROMA_DIR = DATA_DIR / "chroma"
 # Gitignored. The leak-detection marker, kept so the system prompt is the same after a restart.
 CANARY_PATH = DATA_DIR / ".canary"
 
-DEFAULT_MODEL = "llama3.2:3b"
 COLLECTION_NAME = "knowledge_base"
 # Cosine distance: 0 = identical, 2 = opposite. Chunks above this are treated as irrelevant
 # unless keyword search matches them.
 MAX_DISTANCE = 0.7
 # Reciprocal rank fusion constant (the usual value): damps the lead of the top ranks.
 RRF_K = 60
-# Fixed for the process lifetime; any change reloads the model in Ollama.
-LLM_OPTIONS = {"temperature": 0.1, "num_ctx": 2048}
-KEEP_ALIVE = "30m"
+TEMPERATURE = 0.1
 # Returned without calling the LLM when retrieval finds nothing relevant. A 3B model
 # ignores "say you don't know" instructions and invents facts, so this gate is in code.
 # A follow-up whose own best match is closer than this keeps its own results.
@@ -90,8 +78,6 @@ log = logging.getLogger(__name__)
 
 
 def _hosted_from_env() -> HostedLLM | None:
-    if os.environ.get("LLM_PROVIDER", "").lower() == "ollama":
-        return None
     key = load_key()
     return HostedLLM(key) if key else None
 
@@ -136,8 +122,6 @@ class RAGEngine:
         persona_path: Path = PERSONA_PATH,
         private_persona_path: Path | None = PRIVATE_PERSONA_PATH,
         chroma_dir: Path = CHROMA_DIR,
-        model: str = DEFAULT_MODEL,
-        ollama_host: str = "http://localhost:11434",
         hosted: HostedLLM | None = None,
     ) -> None:
         self.persona = json.loads(persona_path.read_text(encoding="utf-8"))
@@ -146,9 +130,7 @@ class RAGEngine:
             private = json.loads(private_persona_path.read_text(encoding="utf-8"))
             self.private_facts = [{**f, "visibility": "private"} for f in private.get("core_facts", [])]
         self.hosted = hosted or _hosted_from_env()
-        self.model = self.hosted.model if self.hosted else model
-        self.llm = ollama.Client(host=ollama_host)
-        self.allm = ollama.AsyncClient(host=ollama_host)
+        self.model = self.hosted.model if self.hosted else "none (GROQ_API_KEY not set)"
         self.db = chromadb.PersistentClient(path=str(chroma_dir))
         self.collection = self.db.get_or_create_collection(
             name=COLLECTION_NAME,
@@ -403,31 +385,23 @@ class RAGEngine:
     # ---------- model ----------
 
     def _guard_hosted(self, chunks: list[RetrievedChunk], history: Conversation | None = None) -> None:
-        """Private facts never leave the machine, whatever the caller asked to retrieve."""
+        """Private facts never leave the machine, whatever the caller asked to retrieve.
+        The model is always hosted, so this always applies."""
         private = {c.text for c in chunks if c.private} | {f["text"] for f in self.private_facts}
         sending = [c.text for c in chunks] + (history.facts() if history else [])
-        if self.hosted and private.intersection(sending):
+        if private.intersection(sending):
             raise ValueError("private facts must not be sent to a hosted model")
 
     def _generate(self, messages: list[dict]) -> Iterator[str]:
-        if self.hosted:
-            yield from self.hosted.stream(messages, LLM_OPTIONS["temperature"])
-            return
-        for part in self.llm.chat(
-            model=self.model, messages=messages, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE, stream=True
-        ):
-            yield part.message.content or ""
+        if not self.hosted:
+            raise LLMError("GROQ_API_KEY is not set")
+        yield from self.hosted.stream(messages, TEMPERATURE)
 
     async def _agenerate(self, messages: list[dict]) -> AsyncIterator[str]:
-        if self.hosted:
-            async for text in self.hosted.astream(messages, LLM_OPTIONS["temperature"]):
-                yield text
-            return
-        stream = await self.allm.chat(
-            model=self.model, messages=messages, options=LLM_OPTIONS, keep_alive=KEEP_ALIVE, stream=True
-        )
-        async for part in stream:
-            yield part.message.content or ""
+        if not self.hosted:
+            raise LLMError("GROQ_API_KEY is not set")
+        async for text in self.hosted.astream(messages, TEMPERATURE):
+            yield text
 
     @staticmethod
     def _failure_reply(error: LLMError, anything_shown: bool, chunks: list[RetrievedChunk]) -> str:
@@ -510,15 +484,9 @@ class RAGEngine:
             history.add(clean_input(question), [c.text for c in chunks], "".join(shown))
 
     async def awarmup(self) -> None:
-        """Load the local model and cache the system-prompt prefix. Nothing to do when hosted."""
-        if self.hosted:
-            return
-        await self.allm.chat(
-            model=self.model,
-            messages=self.build_messages("Hello", []),
-            options={**LLM_OPTIONS, "num_predict": 1},
-            keep_alive=KEEP_ALIVE,
-        )
+        """Fail at server start, not at the first question, when there is no model to call."""
+        if not self.hosted:
+            raise RuntimeError("No GROQ_API_KEY was found (environment or .env). Set it to answer questions.")
 
 
 if __name__ == "__main__":

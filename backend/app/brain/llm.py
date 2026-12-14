@@ -1,4 +1,4 @@
-"""Hosted language model (Groq, OpenAI-compatible API), used instead of local Ollama.
+"""Hosted language model (Groq, OpenAI-compatible API).
 
 What leaves the machine: the instructions, the retrieved PUBLIC facts, the
 remembered turns and the visitor's question. `RAGEngine` refuses to send a

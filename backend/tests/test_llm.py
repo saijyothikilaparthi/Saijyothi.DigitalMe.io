@@ -90,5 +90,12 @@ class EngineWithHostedModelTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent, [])
 
 
+class MissingKeyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_startup_names_the_missing_key(self):
+        engine = mock.Mock(hosted=None)
+        with self.assertRaisesRegex(RuntimeError, "GROQ_API_KEY"):
+            await RAGEngine.awarmup(engine)
+
+
 if __name__ == "__main__":
     unittest.main()
