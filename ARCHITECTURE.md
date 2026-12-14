@@ -40,26 +40,35 @@ flowchart TB
    sends 100 ms pieces to `/ws/talk`. While reply audio plays it sends silence, so the twin doesn't
    hear itself. `vad.py` scores 32 ms frames;
    an utterance starts after 250 ms of speech (keeping 300 ms before it) and ends after 500 ms of
-   silence (forced at 15 s). `stt.py` then transcribes the whole utterance once. `talk.py` rejoins a
+   silence (forced at 15 s). `stt.py` then transcribes the whole utterance once, with the hard names from `speech_hints` in `persona.json` passed to Whisper as hotwords. `talk.py` rejoins a
    question split by a short pause, holding reply text for up to 1.5 s so it can.
 2. **Cleaning** (`security.py`): Unicode normalization; invisible characters and typed `<context>`
    tags removed.
-3. **Code checks** (`small_talk.py`, `questions.py`): the name, greetings and short chat messages get fixed replies; general technical questions get a fixed redirect; a skill
+3. **Code checks** (`small_talk.py`, `questions.py`): the name, greetings, "how's your day", "nice to meet you", thanks, compliments and short chat messages get fixed replies; general technical questions get a fixed redirect; a skill
    question naming something no fact mentions retrieves nothing; hire and role questions get the
    owner's approved text, word for word; introductions return the "about" facts.
 4. **Search** (`rag_engine.py`): a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`,
    provisional) or a BM25 keyword match on a distinctive word. Results are merged by reciprocal rank
-   fusion and the top 3 kept. A follow-up that finds nothing ("Is it live?") is retried with an
-   earlier question joined on (`memory.py`).
+   fusion and the top 3 kept. A follow-up ("Is it live?", `memory.py`) that finds nothing, or nothing closer than
+   0.35 (`FOLLOW_UP_STRONG`), is searched again with each earlier question joined on; a strong
+   joined match wins at once, otherwise the closest joined result is used.
    Facts marked `only_when_asked` (contact details and invitations to get in touch) are left out
    unless the question asks about contact, collaboration or client work.
    A visitor type (picked on the page or said, never guessed; `audience.py`) sets the welcome, a
    tone line added to the prompt, and which facts answer broad questions about the work
    (`audiences` in `persona.json`). It never changes the facts.
-5. **Gate:** if no fact qualifies, a fixed "I don't know" reply is returned and no model is called.
+   Each answer names what its facts were about (`topics_for`): a project fact's `topic`
+   ("AI Varta"), otherwise its category ("Skills"). They are sent after the reply, as a `topics`
+   event: fixed replies retrieve nothing, and replies that end up using no facts (the sentence
+   check kept nothing, a blocked leak, the model unavailable) name none.
+5. **Gate:** if no fact qualifies, a fixed reply is returned and no model is called. A message that
+   reads as a question or request (`looks_like_a_question`: a "?", a question word or verb at the
+   start, or "you/your") gets "I haven't shared that here yet, so I'd rather not guess…" with topics to ask
+   about; anything else (often background speech turned into words) gets "Sorry, I didn't quite
+   catch that. Could you say it again…?"
 6. **Model** (`llm.py`): a static system prompt, the last turns, the facts inside `<context>`, then
    the question go to Groq, which streams the reply. On a rate limit or failure the two closest public
-   facts are given as written, introduced as such. With no key, or `LLM_PROVIDER=ollama`, a local Ollama model is used instead.
+   facts are given as written, introduced as such. There is no local model any more; without `GROQ_API_KEY` the server refuses to start.
 7. **Checks on the reply:** `LeakGuard` blocks the secret marker from the system prompt, even split
    across pieces. `SentenceFilter` releases whole sentences and drops those with material not in the
    facts. It compares words, not meaning.
@@ -88,9 +97,9 @@ flowchart TB
 | Endpoint | Request | Response |
 |---|---|---|
 | `GET /health` | — | `{"status","model","facts"}` |
-| `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3, "audience"?: recruiter\|client\|developer\|visitor}` | `{"answer","sources":[{id,category,distance}],"links":[{label,url}],"ttft_ms","total_ms"}`; invalid input returns 422. No memory |
-| `WS /ws/chat` | `{"question","k"}`, repeatable on one socket | `sources` (with `links`) → `token`… → `done{ttft_ms,total_ms}`; invalid input returns `{"type":"error"}` and the socket stays open |
-| `WS /ws/talk` | optional `?audience=`; binary PCM messages (≤ 64,000 bytes each); `{"type":"stop"}` when the mic closes | `ready`; per turn `speech_start`, `speech_end`, `transcript`, `sources`, `token`…, `audio{sample_rate,pcm}`… (base64 16-bit mono, ≤ 1 s each), `done{stt_ms,ttft_ms,total_ms,audio_ms}` or `no_speech`; `idle` after stop; `error`. Events carry `turn`; a repeated turn number replaces what was shown |
+| `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3, "audience"?: recruiter\|client\|developer\|visitor}` | `{"answer","sources":[{id,category,distance}],"links":[{label,url}],"topics":[str],"ttft_ms","total_ms"}`; invalid input returns 422. No memory |
+| `WS /ws/chat` | `{"question","k"}`, repeatable on one socket | `sources` (with `links`) → `token`… → `topics` → `done{ttft_ms,total_ms}`; invalid input returns `{"type":"error"}` and the socket stays open |
+| `WS /ws/talk` | optional `?audience=`; binary PCM messages (≤ 64,000 bytes each); `{"type":"stop"}` when the mic closes | `ready`; per turn `speech_start`, `speech_end`, `transcript`, `sources`, `token`…, `topics`, `audio{sample_rate,pcm}`… (base64 16-bit mono, ≤ 1 s each), `done{stt_ms,ttft_ms,total_ms,audio_ms}` or `no_speech`; `idle` after stop; `error`. Events carry `turn`; a repeated turn number replaces what was shown |
 
 **Limits** (`guardrails/limits.py`): 10 questions a minute and 100 an hour per visitor (IP), 800 a day
 in total; 5 chat and 2 voice connections per visitor (20 and 3 in total); voice audio no faster than a

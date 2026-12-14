@@ -14,7 +14,7 @@ that looks like me and speaks in my voice.
 
 | Feature | State |
 |---|---|
-| Text chat in a web page, with project links and follow-up questions | ✅ Working |
+| Text chat in a web page, with project links, follow-up questions, suggested questions and "Answered from" topics | ✅ Working |
 | Answers only from my facts, and says so when it doesn't know | ✅ Working |
 | Adapts to a recruiter, client or developer visitor | ✅ Working |
 | Talk to it in the web page and hear the reply | 🚧 Works, but audio can start late; tested with synthetic speech only |

@@ -62,4 +62,6 @@ Progress, results and open questions live in `PROJECT_STATE.md`; this section li
 | 2026-12-05 | General technical questions get a friendly redirect, not an explanation ("for now"). |
 | 2026-12-05 | Contact details are offered only when asked; client-work and collaboration answers use the approved text, which includes the email. |
 | 2026-12-06 | The owner said to work through the remaining laptop-side steps in a loop and to say when Colab needs their action. Commit and push still only when asked. |
+| 2026-12-09 | Hosting must be free (no paid tier). |
+| 2026-12-14 | Deploy on Vercel (free plan), typed chat first. The owner approved committing and pushing the work done up to then. |
 | 2026-12-04 | Work paused after `c0a531b`. An autonomous work loop is not started until the owner says "go"; whether the agent may commit and push on its own is still to be answered. |

@@ -126,3 +126,9 @@ Takeaways:
 - **Fewer facts per question (k) is not a free speed-up.** k=3 → 2 brought the first token from 5.1 to 4.0 s (median) but lost content in 4 of 10 answers; total time didn't drop, because writing the reply costs more than reading the facts.
 - **`pkill -f` matches its own shell** when the pattern is in the same command line, and kills the script running it.
 - **A small model rewrites a pitch in its own words.** Asked "Why should we hire you?", llama3.2:3b replaced the approved text with "great fit… methodical… complex issues"; the word-overlap check then dropped all of it. Where the owner has approved exact wording, recognise the question and send the text verbatim: faster (0.08 s) and nothing invented. Vector distance was not a safe trigger: an unrelated question scored as close as real ones.
+
+## 2026-12-14: more facts made follow-ups worse
+A follow-up such as "Is it live?" was only joined with the earlier question when it matched *nothing*. Each new fact made a weak accidental match more likely ("Is it live?" matched a speech fact), and then the earlier question was never used: follow-ups fell from 15/18 to 12/18 after 13 facts were added. Fix: also retry when the best match is weak (distance > 0.35), keep going back through earlier questions, and take the closest joined result. Result 17/18. Lesson: a rule that triggers on "nothing found" gets weaker as the knowledge base grows.
+
+## 2026-12-14: Groq's free limit is per day
+`openai/gpt-oss-20b` on Groq's free plan allowed **100 requests per day** for this account (HTTP 429, "requests per day (RPD): Limit 100"). Fast test runs used it up; the twin then gave its fallback answers. Test search without the model where possible, and keep model runs small.

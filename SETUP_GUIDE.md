@@ -9,15 +9,13 @@ Create a free API key at console.groq.com and put it in `.env` in the repo root 
 ```bash
 cp .env.example .env      # then add your key after GROQ_API_KEY=
 ```
-`GROQ_MODEL` overrides the model (default `openai/gpt-oss-20b`). If the key expires or the free limit is reached, visitors get a "try again" reply.
-
-Optional local model instead: install Ollama, `ollama pull llama3.2:3b` (2 GB), and set `LLM_PROVIDER=ollama`. Without a key this local path is used and needs that model.
+`GROQ_MODEL` overrides the model (default `openai/gpt-oss-20b`). If the key expires or the free limit is reached, visitors get a "try again" reply. The free plan for this model allows **100 requests a day** on the owner's account, so keep test runs that call the model small. The server won't start without a key; search and its eval work without one.
 
 ### 1.2 Python environment
 ```bash
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -c "import fastapi, uvicorn, chromadb, ollama, pydantic; print('ok')"
+.venv/bin/python -c "import fastapi, uvicorn, chromadb, pydantic; print('ok')"
 ```
 
 ### 1.3 Smoke test the RAG brain
@@ -157,9 +155,9 @@ npm run build && npm start   # production build
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---|---|
-| Server fails at startup mentioning Ollama or a missing model | No Groq key was found, so it tried the local model. Add `GROQ_API_KEY` to `.env` |
+| Server fails at startup with "No GROQ_API_KEY was found" | Add `GROQ_API_KEY` to `.env` |
 | Answers start "I can't write a full answer right now" | Groq refused or is unreachable. The server log shows the reason (`401` means a wrong or expired key) |
-| The same, only at busy times | Groq's free-plan rate limit. Wait a minute |
+| The same, only at busy times | Groq's free-plan limit: per minute, and 100 requests a day for this model. The log shows which ("requests per day") |
 | First start hangs for minutes | Models are downloading (one-time) |
 | Every answer is "I don't have that in my knowledge base yet" | No facts were loaded (all still `TODO`) or nothing matched closely enough (`MAX_DISTANCE`) |
 | Web page opens but every answer is "Sorry, I couldn't answer that" | The browser can't reach the server. If something else holds port 8000 (on Windows, check `netsh interface portproxy show all`), run the server with `--port 8765`, set `NEXT_PUBLIC_BRAIN_URL=ws://localhost:8765` in `frontend/.env.local`, and restart `npm run dev` |

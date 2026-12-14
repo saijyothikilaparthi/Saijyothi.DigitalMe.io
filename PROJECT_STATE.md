@@ -1,6 +1,6 @@
 # PROJECT_STATE — Digital Me
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-14_
 
 This file has two parts: the **current state** (first three sections) and a dated **work log** below them. Log entries describe the project as it was then; for example, early entries use a local model that has since been replaced.
 
@@ -21,21 +21,21 @@ Typed and voice chat work in a web page, with visitor types, answered by a hoste
 - [ ] Cloned voice: Pocket TTS chosen and under trial (not connected to the twin)
 - [ ] Avatar (#13): realistic face set aside; an animated browser character is an option
 
-**Whenever documents are available:** chunked ingestion of a resume. **Not planned:** Companion Mode (placeholders only).
+**Resume:** added by hand as facts (2026-12-14); no automatic document ingestion. **Not planned:** Companion Mode (placeholders only).
 
 ## Next action
 1. Commit today's work (staged).
 2. Voice cloning: the owner listens to the new versions; if none sounds like them, record a new sample in a quiet room, speaking conversationally.
-3. Choose where to host, then deploy.
+3. Deploy on Vercel's free plan, page and server (owner's choice, 2026-12-14; Oracle's account sign-up failed). Typed chat first, then voice if it fits. Needs: today's work committed and pushed, a Vercel account, and server changes (search index built at start, `CANARY_TOKEN`, fixed spoken replies made at build, reconnect after Vercel's 5-minute connection limit).
 
-**Needed from the owner:** a verdict on the cloned voice versions; about 10 recorded questions with their exact words; a hosting budget (or free only); optionally a resume. Open: licence file; whether the tools fact should keep "Entire.io".
+**Needed from the owner:** a verdict on the cloned voice versions; about 10 recorded questions with their exact words. Open: licence file; whether the tools fact should keep "Entire.io".
 
 ## Known issues
 Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues). Details not filed there:
 - The sentence check is word overlap, not fact checking; remembered facts count as sources.
 - Skill, hire and role checks only cover anticipated phrasings.
 - The leak guard only catches the exact marker.
-- 2 of 10 should-refuse search cases (salary, work experience) and 1 follow-up case ("And Django?") fail.
+- 2 of 10 should-refuse search cases (salary, work experience) and 3 of 18 follow-up cases fail: "And Django?", "Who was it built for?" (after Opulence) and "Which tools did you use for it?" (after AI Varta). A follow-up only gets the earlier question joined on when it finds nothing by itself; a weak match to an unrelated fact stops that.
 - A pause longer than about 1.75 s splits a spoken question in two; there is no interrupting a reply.
 - Another voice in the background keeps a spoken question open until 15 s, and its words join the question. The Done button ends it early.
 
@@ -458,3 +458,49 @@ Same 10 questions, same prompt and public facts, one run. Full reply times:
 - Owner's verdict on the first result: **does not sound like them**.
 - Tried a 30 s sample (0.92) and the whole 71 s recording (1.19; preparing the voice took 200 s). Not yet judged. A larger model and a finer setting produced no output, probably cut off by the run's time limit (not confirmed).
 - If adopted: credit Kyutai (CC-BY-4.0), pin the dependency, prepare the voice once and save it, and decide how a hosted server gets it.
+
+## Session — 2026-12-09: choosing a free host
+- The owner wants free hosting only. Hugging Face Docker Spaces were the first choice, but the create page marks Docker as paid. Community reports from about July 2026 say free accounts can only create Static Spaces; Docker needs PRO (about $9 a month). Render, Koyeb and Google's free plans have too little memory (0.5–1 GB) for the speech models.
+- The owner chose **Oracle Cloud Always Free** (ARM server, up to 4 cores and 24 GB) for the backend and Vercel for the page.
+- Added `Dockerfile` and `.dockerignore`: pinned packages, all three models downloaded at build, only the code and `data/persona.json` copied, port 8000. Not built yet (no Docker on the laptop). A copy holding only those files started and answered through Groq. Making the 24 fixed spoken replies at start took 121 s, so the Dockerfile keeps them in a volume.
+- Startup with no Groq key and no Ollama now says the key is missing instead of showing an Ollama "model not found" error (1 new test, 105 pass).
+
+## Session — 2026-12-14: facts from the resume
+- The owner added their resume (`saijyothi_kilaparthi_resume.pdf`, root). It holds no private details; it is gitignored and the twin uses only `data/persona.json`.
+- Facts went from 40 to 48, written by hand: AI Varta (4 facts: what it is, how it works, reliability, future plan; links to its GitHub repo and Telegram bot and channel), databases, AI skills, Opulence WhatsApp notifications, Digital Me safety and tests. Updated frontend (Next.js), backend (WebSockets, Pydantic), tools (Linux, GitHub Actions), overview, Opulence login and Digital Me how-it-works.
+- Owner's choices where the resume and facts differed: TypeScript and Docker are left out (the twin says it doesn't list them), Core Java, Angular, Entire.io and Render stay, and Opulence's frontend is plain CSS (the resume's "Tailwind" is wrong).
+- Checked: "Do you know Docker / TypeScript / Tailwind?" get the fixed reply; Next.js, SQLite, Linux, GitHub Actions, Core Java, Angular, RAG and ChromaDB are answered. Two Groq answers (AI Varta, databases) used only the facts, 0.8 s and 0.7 s total.
+- Search test: 9 new cases. Answerable 58/58, privacy 5/5, refusal 8/10 (unchanged), follow-up 15/18. "Who was it built for?" after Opulence passed before and fails now: the new facts shift keyword scores, so it matches "I love building things" by itself. Not fixed; always joining the earlier question was tried on 2026-12-04 and pulled in the wrong facts. Unit tests: 105 pass.
+- Open: the AI Varta GitHub link is under another account (`ppavankumar19`); the facts say "I built" as the resume does.
+
+## Session — 2026-12-14 (later): demo features
+- **Suggested questions** already existed (3 per visitor type, before the first question only). They now stay after each answer, minus those already asked, and are hidden while the microphone is on. The developer set asks "How does AI Varta work?" instead of "Explain your projects".
+- **"Answered from"**: each finished answer shows what its facts were about, e.g. "Answered from: Skills · AI Varta". The 15 project facts got a `topic` (Opulence, BalaGuruAI, Digital Me, AI Varta); other facts use their category. `RAGEngine.topics_for` adds `topics` to the `sources` event of `/ws/chat` and `/ws/talk` and to `POST /chat`.
+- Checked over `/ws/chat` on the real server: "How does AI Varta work?" → AI Varta; "Which databases do you know?" → Skills, AI Varta; "Hi!" and "Do you know Docker?" → none (fixed replies); "Why should I hire you?" → Work.
+- Limits: the topics are those of the retrieved facts, not proven to be the ones the reply used (the databases answer lists AI Varta because its fact mentions SQLite).
+- **Fixed after the owner's test:** "I don't have that in my knowledge base yet" was shown with "Answered from: Work · About" (the sentence check had dropped the whole reply). Topics now go in a `topics` event after the reply, and replies that used no facts name none. Rechecked on a test server: events arrive as sources → tokens → topics → done.
+- **Owner's voice test also showed:** background speech turned into made-up questions ("Careful, school.", "...Tiffany."), and "AI-native" heard as "AAS NATO" (known: `base.en` model, background voices). "Thanks for having us." got the knowledge-base fallback instead of a polite reply. There is no fact saying *why* the owner wants to be an AI-native developer.
+- Tests: backend 109 pass (4 new in `test_topics.py`), frontend 16 pass (2 new), type check passes. The owner tried it in the browser.
+
+## Session — 2026-12-14 (later): visitor question check
+- Added fact `why-ai-native` (owner approved the suggested wording) and `data/visitor_questions.json`: 73 likely questions from recruiters, clients, developers and casual visitors.
+- Ran all 73 through search + Groq. Asked 2.5 s apart, **27 of 73 hit Groq's free per-minute limit** and got the fallback reply; re-asked 12 s apart, none did. Several visitors at once could hit this.
+- Found: "Are you an AI?" got "I am not an AI." (dishonest; the page says it is an AI twin). The sentence check drops correct short answers ("I graduated in 2026.", "I run more than 100 tests in GitHub Actions…") and shows the knowledge-base fallback. The model sometimes answers "I don't know." / "I'm not sure." itself. "Thanks for having us" and "You are great" get the fallback. Age, marriage and phone questions get the fallback instead of a polite "I keep that private".
+- About 20 questions need the owner's own answers (weaknesses, experience, availability, relocation, salary, five years, deadlines, a challenge, hardest bug, pricing, timelines, support, chatbots, mobile apps, licence).
+- Test note: `RAGEngine()` does not load facts into the vector index; only server start and the CLI do. A test script must call `ingest_persona()` first, and the running server must be restarted after a fact changes.
+- **Unclear vs unknown (owner's request):** when no fact matches, a message that doesn't read as a question or request ("Careful, school.", "asdf") now gets "Sorry, I didn't quite catch that. Could you say it again, or ask it another way?" Clear questions still get the knowledge-base reply, which now ends "You could ask me about my projects, skills, studies or goals instead." New small talk: "Thanks for having us / for your time / for the chat" and compliments ("You are great", "Nice work", "I like it"; never a message with "?"). Checked on the owner's trial messages and the 73 visitor questions (replies without facts only, no Groq calls). Backend tests: 114 pass.
+- Limit: noise that happens to match a fact (the long "…Tiffany." sentence) still reaches the model; Whisper's confidence isn't used yet.
+- **Resume (owner's request):** original copied to `~/saijyothi_kilaparthi_resume.pdf`; an updated one-page version is at `~/saijyothi_kilaparthi_resume_updated.pdf` (certifications, AI Karyashala training, target roles, Java/Angular/Render/AI agents and spoken languages added; TypeScript and Docker left out of Skills; Docker and Tailwind removed entirely at the owner's request; AI Varta tests 32 → 120, counted in `~/ai-varta`; Digital Me tests → 130). TypeScript was then removed from the technology line too, at the owner's request.
+- Facts: Opulence's frontend is now "HTML, CSS and JavaScript" (its pages load Tailwind from a CDN, so "plain" was wrong; the owner doesn't claim Tailwind). AI Varta: the owner did all the work and built it for someone who needed it, which is why the repository is under another account (29 of 30 commits are the owner's).
+- Tailwind CSS is back in Opulence's technology line on the resume and in the `proj-opulence-tech` fact (the owner: list it in the project, not under Skills).
+- **Model non-answers (owner's trial: "Why did you choose B.Tech?" → "I don't know." with AI Varta topics and links):** a bare "I don't know / I'm not sure / I don't have that information" at the start of a reply is now dropped by the sentence check, so a reply that is only that becomes the standard fallback with no topics; "I don't know React Native." still counts as an answer. The page shows links only when topics are shown; `POST /chat` returns no links then. Rechecked on a test server: the B.Tech, five-years, open-source and relocation questions get the fallback with no topics or links; answers with facts are unchanged. Backend 117 tests, frontend 16 pass.
+- **Friendly chat (owner's request):** new small talk for "how's your day / what's up / how have you been", "nice to meet you" and "what are you doing?". The fallback now reads "I haven't shared that here yet, so I'd rather not guess. You could ask me about…" instead of "…in my knowledge base yet…". `data/visitor_questions.json` gained `friendly` (16) and `ai_karyashala` (7) questions; most need the owner's own answers (only one AI Karyashala fact exists, and the owner's notes don't describe the program).
+- **Names misheard in speech (owner's trial: "AI Karyashala" heard as "A.A. Corporation", "Kali Shala", "A.I.K.A.K.A.Rishhala"):** Whisper now gets the hard names as `hotwords`, listed in `persona.json` under `speech_hints`. Measured with 8 questions spoken by Kokoro: without hints 1 of 8 came out right ("A.I. Carrier Shala", "side Jyothi Kalaparthi", "Grock"), with hints 8 of 8. Silence, two noise levels and an unrelated sentence still came out empty or as said; time about the same (1.5–1.9 s here). Not yet tried with the owner's own voice.
+- **Facts 51 → 64:** `motivation-01` and `lessons-projects` (owner's words); ten `used-*` facts saying which skill was used in which project (checked against `~/gift-backend` and `~/ai-varta`: AI Varta has no FastAPI, Opulence no WebSockets); three Digital Me design facts (why Groq, why hybrid search, how it avoids inventing). AI Varta reliability fact: 32 → 120 tests.
+- **Search:** keyword matching now treats "learned/learning/learn" and "building/build" as one word. Follow-ups are retried when their own match is weak, not only when empty. Eval: answerable 62/62, privacy 5/5, refusal 8/10, follow-up 17/18 (was 15/18). Unit tests 119 pass.
+- **Groq limit: 100 requests per day** for `openai/gpt-oss-20b` on this account (429 "requests per day"). Two test runs used it up, so for a while every model answer became the fallback. This caps a deployed twin at about 100 model answers a day across all visitors. Not decided: another Groq model with a higher daily limit, caching answers, or a paid tier (the owner wants free).
+- `data/visitor_questions.json` gained an `interviewer` group (31). The owner's study sheet with answers is `~/interview_questions_and_answers.md` (outside the repo).
+- Open with the owner: Core Java and Angular are listed as skills but used in none of the listed projects.
+- **Core Java and Angular removed (owner, "for now"):** from the skills facts, the updated resume and the study sheet; the Java certifications stay. Eval cases "Angular?" and "What about Angular?" now expect nothing; both fail (they retrieve the frontend facts, like "And Django?"). Eval: answerable 61/61, privacy 5/5, refusal 8/11, follow-up 16/18.
+- **Owner: no Next.js and no certifications on the resume** (the facts keep both). The resume's last section is now Languages only.
+- **Cleanup before deploying (owner's request):** removed the local-model (Ollama) code path, the `ollama` package and its test (the local model was dropped on 12-05); the server now refuses to start without `GROQ_API_KEY`, and the private-facts guard always applies. Deleted the unused `Dockerfile` and `.dockerignore` (Oracle plan). `frontend/AGENTS.md`, written by `next dev` on every run, is ignored in git. Kept on purpose: `backend/app/companion/` placeholders and `docs/blueprint/IMPLEMENTATION.md` (owner's earlier decisions), and the `joblib`, `cloudpickle` and `dlinfo` pins (needed by `phonemizer`). The cloned-voice trial was never in this repo. Unit tests 119 pass; eval unchanged.
