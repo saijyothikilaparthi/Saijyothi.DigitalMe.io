@@ -6,9 +6,8 @@ from backend.app.brain.questions import (
     is_general_tech_question,
     is_introduction,
     names_unlisted_skill,
+    wants_contact,
 )
-
-from backend.app.brain.questions import fixed_answer_id, is_introduction
 
 
 class Introductions(unittest.TestCase):
@@ -42,6 +41,27 @@ class FixedAnswers(unittest.TestCase):
                   "What are your career goals?", "Who should hire me?", "Tell me about your job at AI Karyashala"]:
             self.assertIsNone(fixed_answer_id(q, self.FACTS), q)
 
+    def test_client_and_collaboration_questions(self):
+        facts = {"client-work-01": "x", "collab-01": "y"}
+        for q in ["Are you open to client work?", "Do you take freelance work?", "Can you build a website for me?",
+                  "can u make me an app", "Can you develop a website for our shop?"]:
+            self.assertEqual(fixed_answer_id(q, facts), "client-work-01", q)
+        for q in ["Can we collaborate on a project?", "Are you open to collaboration?", "I'd like to collaborate",
+                  "Can we work together?"]:
+            self.assertEqual(fixed_answer_id(q, facts), "collab-01", q)
+        for q in ["What did you build for your client?", "Did you collaborate with a team on Opulence?",
+                  "Can you build REST APIs?", "How did you build the website?", "Do you work with Python?"]:
+            self.assertIsNone(fixed_answer_id(q, facts), q)
+
+    def test_what_do_you_love(self):
+        facts = {"love-01": "x"}
+        for q in ["What do you love?", "what do u like to do", "What do you enjoy doing?", "What are your hobbies?",
+                  "What do you love the most?"]:
+            self.assertEqual(fixed_answer_id(q, facts), "love-01", q)
+        for q in ["What do you love about Python?", "What do you like to eat?", "Do you love travelling?",
+                  "What are your career interests?"]:
+            self.assertIsNone(fixed_answer_id(q, facts), q)
+
     def test_needs_the_fact(self):
         self.assertIsNone(fixed_answer_id("Why should we hire you?", {}))
 
@@ -64,14 +84,31 @@ class GeneralTechQuestions(unittest.TestCase):
     def test_textbook_questions_are_recognised(self):
         for m in ["what are python strings jyothi?", "What is Python?", "Explain Python decorators",
                   "Can you explain what is a list in Python", "what's the difference between list and tuple",
-                  "How does recursion work?", "Define inheritance in Java", "Tell me what is FastAPI"]:
+                  "How does recursion work?",
+                  "what is python indentation", "Explain Java garbage collection", "What are lambda functions in Python?", "Define inheritance in Java", "Tell me what is FastAPI"]:
             self.assertTrue(is_general_tech_question(m), m)
 
     def test_questions_about_the_owner_are_not_caught(self):
         for m in ["What are your Python skills?", "Do you know Python?", "What is your database experience?",
                   "What is the database used in Opulence?", "What is Opulence?", "What is Digital Me?",
-                  "Explain your projects", "How does Digital Me work?", "What about Angular?", "What is it?"]:
+                  "Explain your projects", "How does Digital Me work?", "What about Angular?", "What is it?",
+                  "What is the Python project?", "What is Python used for in Opulence?", "Explain how you use Java"]:
             self.assertFalse(is_general_tech_question(m), m)
+
+
+class ContactIntent(unittest.TestCase):
+    def test_questions_that_want_contact_details(self):
+        for m in ["How can I contact you?", "What is your email?", "Can we collaborate on a project?",
+                  "Are you open to collaboration?", "Can you build a website for me?", "Do you take freelance work?",
+                  "Are you on LinkedIn?", "Where is your GitHub?", "How do I get in touch?", "Can you make us an app?",
+                  "Are you available?", "Can we work together?", "Are you open to client work?"]:
+            self.assertTrue(wants_contact(m), m)
+
+    def test_other_questions_do_not(self):
+        for m in ["What projects have you done?", "Can you explain your projects?", "What have you built?",
+                  "I am a recruiter. Tell me about your work", "What technologies do you work with?",
+                  "What are your skills?", "How does Digital Me work?", "What did you build in Opulence?"]:
+            self.assertFalse(wants_contact(m), m)
 
 
 if __name__ == "__main__":

@@ -43,6 +43,16 @@ class Turn:
 class Conversation:
     def __init__(self, max_turns: int = MAX_TURNS) -> None:
         self.turns: deque[Turn] = deque(maxlen=max_turns)
+        self.audience = "visitor"           # who the visitor says they are (audience.py)
+        self.chosen: str | None = None      # the type last picked on the page
+
+    def set_audience(self, chosen: str | None, stated: str | None) -> None:
+        """A newly picked type or a spoken one replaces the current one; a button
+        that hasn't changed doesn't undo what the visitor said since."""
+        if chosen and chosen != self.chosen:
+            self.audience = self.chosen = chosen
+        if stated:
+            self.audience = stated
 
     def add(self, question: str, facts: list[str], reply: str) -> None:
         if facts and reply.strip():

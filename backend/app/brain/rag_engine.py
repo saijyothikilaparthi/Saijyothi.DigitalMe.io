@@ -34,6 +34,7 @@ from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 from backend.app.brain.keyword import keyword_search
 from backend.app.brain.llm import HostedLLM, LLMError, load_key
 from backend.app.brain.memory import Conversation, is_follow_up
+from backend.app.brain.audience import DEFAULT_AUDIENCE, is_work_overview, stated_audience
 from backend.app.brain.questions import (
     FIXED_ANSWER_IDS,
     GENERAL_QUESTION_REPLY,
@@ -41,9 +42,11 @@ from backend.app.brain.questions import (
     is_general_tech_question,
     is_introduction,
     names_unlisted_skill,
+    wants_contact,
 )
 from backend.app.brain.small_talk import all_replies, small_talk_reply
 from backend.app.guardrails.grounding import SentenceFilter
+from backend.app.guardrails.limits import LIMIT_REPLY, TOTAL_LIMIT_REPLY
 from backend.app.guardrails.security import BLOCKED_REPLY, LeakGuard, clean_input, load_canary
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -71,6 +74,9 @@ NO_CONTEXT_REPLY = "I don't have that in my knowledge base yet, so I'd rather no
 # Shown when the hosted model can't be reached.
 UNAVAILABLE_REPLY = "Sorry, I can't answer that right now. Please try again in a little while."
 BUSY_REPLY = "I'm getting a lot of questions right now. Please try again in a minute."
+# When the model fails, the two closest public facts are given as written. Said plainly,
+# because they may not fully answer the question.
+OFFLINE_PREFIX = "I can't write a full answer right now, but here's something I can tell you."
 
 log = logging.getLogger(__name__)
 
@@ -186,7 +192,8 @@ class RAGEngine:
     # ---------- retrieval ----------
 
     def retrieve(
-        self, query: str, k: int = 3, include_private: bool = False, previous: list[str] | None = None
+        self, query: str, k: int = 3, include_private: bool = False, previous: list[str] | None = None,
+        audience: str = DEFAULT_AUDIENCE,
     ) -> list[RetrievedChunk]:
         """Hybrid top-k. A fact qualifies by vector distance (<= MAX_DISTANCE) or by a
         keyword match; qualifiers are ordered by reciprocal rank fusion of both rankings.
@@ -198,15 +205,18 @@ class RAGEngine:
         each earlier question joined on until one matches. A query refused on purpose
         (small talk, an unlisted skill) is not retried."""
         query = clean_input(query)
-        found = self._search(query, k, include_private)
+        stated, rest = stated_audience(query)
+        if stated and rest:
+            audience, query = stated, rest
+        found = self._search(query, k, include_private, audience)
         if found == [] and is_follow_up(query):
             for earlier in previous or []:
-                found = self._search(f"{clean_input(earlier)} {query}", k, include_private)
+                found = self._search(f"{clean_input(earlier)} {query}", k, include_private, audience)
                 if found != []:
                     break
         return found or []
 
-    def _search(self, query: str, k: int, include_private: bool) -> list[RetrievedChunk] | None:
+    def _search(self, query: str, k: int, include_private: bool, audience: str) -> list[RetrievedChunk] | None:
         """One hybrid search. None means refused on purpose; [] means nothing matched."""
         if not query or self._small_talk(query):
             return None
@@ -234,6 +244,15 @@ class RAGEngine:
             about = self.collection.get(where={"category": "about"}, include=[])["ids"]
             order = [f["id"] for f in self.persona.get("core_facts", [])]
             return [ranked[i] for i in order if i in about and i in ranked][:k]
+        contact = wants_contact(query)
+        for fact in self.persona.get("core_facts", []):
+            # "fixed_only" wording answers its own question (above) and isn't searched.
+            if fact.get("fixed_only") or (fact.get("only_when_asked") and not contact):
+                ranked.pop(fact["id"], None)
+        if is_work_overview(query):
+            lead = self._audience(audience).get("overview", [])
+            if found := [ranked[i] for i in lead if i in ranked][:k]:
+                return found
         vector_hits = [i for i, c in ranked.items() if c.distance <= MAX_DISTANCE]
         keyword_hits = keyword_search(query, {i: c.text for i, c in ranked.items()})
 
@@ -263,13 +282,23 @@ class RAGEngine:
             BLOCKED_REPLY,
             UNAVAILABLE_REPLY,
             BUSY_REPLY,
+            LIMIT_REPLY,
+            TOTAL_LIMIT_REPLY,
+            *(a["welcome"] for a in self.persona.get("audiences", {}).values()),
             *(facts[i] for i in FIXED_ANSWER_IDS if i in facts),
         ]
 
     # ---------- prompt ----------
 
+    def _audience(self, audience: str) -> dict:
+        return self.persona.get("audiences", {}).get(audience, {})
+
     def _small_talk(self, message: str) -> str | None:
         message = clean_input(message)
+        stated, rest = stated_audience(message)
+        if stated and not rest:
+            return self._audience(stated).get("welcome")
+        message = rest
         if is_general_tech_question(message):
             return GENERAL_QUESTION_REPLY
         return small_talk_reply(message, self.persona["identity"]["name"])
@@ -326,7 +355,9 @@ class RAGEngine:
     ) -> list[dict]:
         """System prompt, earlier turns exactly as they were sent (so Ollama can reuse its
         cached prefix), then this turn. Earlier replies are the filtered ones the visitor saw."""
-        messages = [{"role": "system", "content": self.system_prompt}]
+        tone = self._audience(history.audience).get("tone") if history else None
+        system = f"{self.system_prompt}\n\n{tone}" if tone else self.system_prompt
+        messages = [{"role": "system", "content": system}]
         for turn in history.turns if history else []:
             messages.append(self._user_message(turn.question, turn.facts))
             messages.append({"role": "assistant", "content": turn.reply})
@@ -363,10 +394,15 @@ class RAGEngine:
             yield part.message.content or ""
 
     @staticmethod
-    def _failure_reply(error: LLMError, anything_shown: bool) -> str:
+    def _failure_reply(error: LLMError, anything_shown: bool, chunks: list[RetrievedChunk]) -> str:
         log.warning("hosted model failed: %s", error)
         reply = BUSY_REPLY if error.busy else UNAVAILABLE_REPLY
-        return f" {reply}" if anything_shown else reply
+        if anything_shown:
+            return f" {reply}"
+        if public := [c for c in chunks if not c.private]:
+            closest = sorted(public, key=lambda c: c.distance)[:2]
+            return " ".join([OFFLINE_PREFIX, *(c.text for c in closest)])
+        return reply
 
     # ---------- generation (sync: CLI / scripts) ----------
 
@@ -387,7 +423,7 @@ class RAGEngine:
                 if out.leaked:
                     return
         except LLMError as exc:
-            yield self._failure_reply(exc, bool(out.sentences.kept))
+            yield self._failure_reply(exc, bool(out.sentences.kept), chunks)
             return
         if rest := out.flush():
             yield rest
@@ -398,10 +434,11 @@ class RAGEngine:
     # ---------- generation (async: FastAPI) ----------
 
     async def aretrieve(
-        self, query: str, k: int = 3, include_private: bool = False, previous: list[str] | None = None
+        self, query: str, k: int = 3, include_private: bool = False, previous: list[str] | None = None,
+        audience: str = DEFAULT_AUDIENCE,
     ) -> list[RetrievedChunk]:
         # Chroma is synchronous; run it off the event loop.
-        return await asyncio.to_thread(self.retrieve, query, k, include_private, previous)
+        return await asyncio.to_thread(self.retrieve, query, k, include_private, previous, audience)
 
     async def astream(
         self, question: str, chunks: list[RetrievedChunk], history: Conversation | None = None
@@ -428,7 +465,7 @@ class RAGEngine:
                 if out.leaked:
                     return
         except LLMError as exc:
-            yield self._failure_reply(exc, bool(shown))
+            yield self._failure_reply(exc, bool(shown), chunks)
             return
         if rest := out.flush():
             shown.append(rest)

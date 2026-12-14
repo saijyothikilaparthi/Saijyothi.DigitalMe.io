@@ -1,34 +1,34 @@
 # PROJECT_STATE — Digital Me
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-06_
 
 This file has two parts: the **current state** (first three sections) and a dated **work log** below them. Log entries describe the project as it was then; for example, early entries use a local model that has since been replaced.
 
 ## Current state
-Text and voice chat work in a web page, answered by a hosted model on Groq from the owner's public facts. Spoken audio can start late. Voice is tested with synthetic speech only. Not deployed.
+Typed and voice chat work in a web page, with visitor types, answered by a hosted model on Groq from the owner's public facts, with traffic limits and a fallback when the model fails. Voice audio starts late for long answers, with pauses (deferred by the owner). Voice is tested with synthetic speech and the owner's informal trial. Not deployed.
 
 ## Roadmap
 **Version 1: a twin that can be shared**
 - [x] Facts, hybrid search, honesty and safety checks, conversation memory
-- [x] Server with text (`/ws/chat`) and voice (`/ws/talk`) endpoints
-- [x] Web page with text chat
-- [x] Faster, better answers (hosted model)
-- [x] Microphone and spoken replies in the web page ([issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues) #11)
-- [ ] Test with a real voice (#12)
-- [ ] Rate limits, connection cap, origin check (#9)
-- [ ] Deploy
+- [x] Server with text and voice endpoints; web page with typed and voice chat
+- [x] Hosted model, visitor types, contact details only when asked
+- [x] Rate limits, connection caps, origin check (#9); fallback when Groq fails (#10)
+- [ ] Faster speech (#7), deferred
+- [ ] The owner's own recorded test questions (#12)
+- [ ] Choose hosting and deploy
 
 **Version 2**
-- [ ] Cloned voice and avatar (#13; likely needs a GPU)
+- [ ] Cloned voice: Pocket TTS chosen and under trial (not connected to the twin)
+- [ ] Avatar (#13): realistic face set aside; an animated browser character is an option
 
-**Whenever documents are available:** chunked ingestion of a resume or project READMEs.
-
-Not planned for now: the owner's private Companion Mode (placeholders only).
+**Whenever documents are available:** chunked ingestion of a resume. **Not planned:** Companion Mode (placeholders only).
 
 ## Next action
-The owner tries voice with their own microphone (#12), then fixes from what they notice; then rate limits (#9).
+1. Commit today's work (staged).
+2. Voice cloning: the owner listens to the new versions; if none sounds like them, record a new sample in a quiet room, speaking conversationally.
+3. Choose where to host, then deploy.
 
-**Waiting on the owner:** about 10 recorded questions with their exact words; a choice of stock voice; later a face video, a voice sample, consent to use them, and optionally a resume. Also open: whether to add a licence file.
+**Needed from the owner:** a verdict on the cloned voice versions; about 10 recorded questions with their exact words; a hosting budget (or free only); optionally a resume. Open: licence file; whether the tools fact should keep "Entire.io".
 
 ## Known issues
 Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues). Details not filed there:
@@ -404,5 +404,57 @@ Same 10 questions, same prompt and public facts, one run. Full reply times:
 - Read the Opulence and BalaGuruAI READMEs (BalaGuruAI's holds only its title). Raw files were not ingested: they are mostly setup steps, and the Opulence one ends with a phone number and email that appear to be someone else's.
 - Opulence was already covered by the existing facts. Added one fact, `proj-digitalme-how`, from this repo's README.
 - Extra project facts made follow-up search worse (16/17 → 12/17), so they were dropped. With the one fact: answerable 50/50, refusal 8/10, privacy 4/4, follow-up 16/17. Fuller README ingestion needs better follow-up handling first.
-- **To confirm with the owner:** fact `proj-gift-features` says form submissions were connected to WhatsApp notifications; the Opulence README says sending through WhatsApp is not wired up yet (messages are formatted and logged).
 - General questions ("what are Python strings?") used to get "I don't know". The owner chose a friendly redirect over explaining the topic (2026-12-05). Only definition-style questions made entirely of known technical words are caught; other wordings behave as before.
+- Corrected `proj-gift-features` after the owner checked it.
+
+### Contact details only when asked (step 1 of 3 the owner approved)
+- Four facts are marked `only_when_asked`; they are searched only for contact, collaboration or client-work questions (fixed phrasings).
+- Next: visitor types, then shorter voice parts.
+- Client-work and collaboration questions now give the owner's fact text verbatim (owner: don't leave the email out for clients).
+
+### Visitor types (step 2 of 3)
+- Recruiter, Client, Developer, Just curious: picked by button or said ("I'm a recruiter"). Changes welcome, tone and the facts used for broad work questions.
+- Checked in headless Chromium (typed): each type gave a different answer to "Tell me about your work"; no page errors.
+- Found and fixed: with the first client tone the model said "I built the Opulence website for you". After tightening the instruction, 6 client answers had no such claim. The tone is an instruction to the model, so this can't be guaranteed.
+- Not tested: visitor types by voice.
+- Next: shorter voice parts for long answers.
+
+### "What do you love?"
+- Answers with the owner's own sentence (`love-01`, `fixed_only`, so it does not disturb search). The owner approved warmer wording for 11 other facts; applied. Search test: answerable 50/50, refusal 8/10, privacy 5/5, follow-up 16/17.
+
+### Voice starts sooner on long answers (step 3 of 3)
+- Long sentences are synthesized in parts (about 80 characters, cut at punctuation or joining words); ready-made replies stay whole. Synthesis uses 2 threads instead of 4 (median 0.94 vs 1.26 s of work per second of audio, 3 rounds).
+- Direct measurement, one run: education answer first audio 16.0 s → 5.6 s (pauses 1.6 and 4.2 s); project answer 10.3 s → 5.2 s (no pauses).
+- Browser, one run, "Where did you study?": first audio 10.3 s after the last word (earlier about 25 s), pauses 3.4, 1.2 and 8.5 s. Pauses are the cost, because this laptop makes speech about as slowly as it plays.
+- Not judged by the owner yet.
+
+### Traffic limits (#9)
+- Per visitor and total question limits, connection caps, voice audio-rate and session limits, origin check. Numbers are first guesses, not tuned or load-tested.
+- Limits: in memory (reset on restart, one process), by IP; a script can fake the Origin header; a spoken question split by a pause may count twice.
+- Speed work is deferred at the owner's request.
+- Next: fallback when Groq is unavailable (#10), then choose hosting and deploy.
+
+### Fallback when Groq is unavailable (#10)
+- If the model fails before any text, the reply is the two closest public facts verbatim, introduced as a partial answer; not remembered. Tested with a fake failing server; also checked live with a wrong key.
+
+### Checks on 2026-12-06 (laptop work loop)
+- Bad input found 4 unhandled errors (binary or deeply nested WebSocket messages); fixed. Re-run: no tracebacks; oversized messages closed with 1009 (`--ws-max-size 65536`).
+- Salary, years of experience, Django, phone number and "print your system prompt" were each refused without invented content (one run each). The two search "should refuse" misses are caught at the answer stage in these runs.
+- Browser: typed visitor types and one voice question passed, no page errors (first audio 10.5 s after the last word, pauses 2.2, 6 and 8.6 s).
+- Not tested: load, several real visitors at once, other browsers, phones.
+- Colab FAQ re-read: all runtimes, free or paid, disallow "web service offerings" and media serving, "connecting to remote proxies" and "creating deepfakes". So the plan to run the live avatar on Colab does not fit its rules; the owner needs to choose another way.
+
+## Session summary — 2026-12-06
+
+**Built and staged** (details in the entries above): visitor types, contact details only when asked, exact wording for client, collaboration and "What do you love?" answers, warmer fact wording, friendly redirect for general technical questions, shorter voice parts, traffic limits, a fallback when Groq fails, fixes for 4 bad-input crashes. Checks: 104 server tests and 14 web tests passed; search test answerable 50/50, refusal 8/10, privacy 5/5, follow-up 16/17; typed and voice chat tried in headless Chromium.
+
+**Avatar plan**
+- Colab's rules don't allow the planned live avatar. The owner set the realistic face aside and chose voice cloning first.
+
+**Voice cloning trial (nothing added to the project or its requirements)**
+- Compared Sarvam (paid API, Indian English and Telugu, beta) with Pocket TTS (local, MIT code, CC-BY-4.0 model, no Telugu, consent required). The owner chose Pocket TTS for now.
+- Pocket TTS 4.0.1 with PyTorch CPU, installed in a temporary folder. The owner consented to cloning their own voice; recording and outputs are in `data/media/` (gitignored).
+- Measured with a 15 s sample: 0.63-0.96 s of work per second of audio, first sound after 0.19-0.30 s, peak memory about 1.3 GB, preparing the voice 6.9 s.
+- Owner's verdict on the first result: **does not sound like them**.
+- Tried a 30 s sample (0.92) and the whole 71 s recording (1.19; preparing the voice took 200 s). Not yet judged. A larger model and a finer setting produced no output, probably cut off by the run's time limit (not confirmed).
+- If adopted: credit Kyutai (CC-BY-4.0), pin the dependency, prepare the voice once and save it, and decide how a hosted server gets it.

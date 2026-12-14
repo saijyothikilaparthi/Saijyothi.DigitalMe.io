@@ -41,7 +41,8 @@ exits with an error. Your change shouldn't add more.
 | The instructions given to the model | `RAGEngine._build_system_prompt` |
 | The hosted model client | `backend/app/brain/llm.py` |
 | Fixed replies and question checks | `brain/small_talk.py`, `brain/questions.py` |
-| Safety checks | `backend/app/guardrails/` |
+| Visitor types | `brain/audience.py`, `frontend/lib/audience.ts`, `persona.json` |
+| Safety checks and traffic limits | `backend/app/guardrails/` |
 | Voice | `backend/app/voice/` |
 | The web page | `frontend/app/page.tsx`, `frontend/lib/chat.ts` |
 | Microphone and playback | `frontend/lib/useVoice.ts`, `audio.ts`, `voice.ts` |

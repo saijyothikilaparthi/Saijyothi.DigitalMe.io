@@ -16,6 +16,7 @@ that looks like me and speaks in my voice.
 |---|---|
 | Text chat in a web page, with project links and follow-up questions | ✅ Working |
 | Answers only from my facts, and says so when it doesn't know | ✅ Working |
+| Adapts to a recruiter, client or developer visitor | ✅ Working |
 | Talk to it in the web page and hear the reply | 🚧 Works, but audio can start late; tested with synthetic speech only |
 | Cloned voice and avatar | 📐 Not started |
 | Online deployment | 📐 Not started (needs rate limits first) |
@@ -111,7 +112,8 @@ docs/              screenshot and the first design sketch (old)
 
 - Voice replies start late, because speech is generated on the CPU.
 - Wording stays close to the stored facts, and unknown questions get a short "I don't know".
-- There are no rate limits yet, so **don't expose the server to the internet**.
+- Rate limits are basic: counted in memory by IP address, for a single server process. It hasn't been
+  deployed or security-reviewed yet.
 
 Open problems and finished ones, including why the project moved from a local model to Groq, are in
 the [issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues?q=is%3Aissue).

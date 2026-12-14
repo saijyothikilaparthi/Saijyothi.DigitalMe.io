@@ -27,6 +27,11 @@ MODEL_DIR = Path(os.environ.get("TTS_MODEL_DIR", "~/.cache/kokoro")).expanduser(
 MODEL_FILE = os.environ.get("TTS_MODEL", "kokoro-v1.0.int8.onnx")
 VOICES_FILE = "voices-v1.0.bin"
 DEFAULT_VOICE = os.environ.get("TTS_VOICE", "af_heart")  # provisional until the owner picks one
+THREADS = 2  # faster than 4 or more on the owner's i5-1235U (measured)
+PIECE_CHARS = 80  # about 5 s of speech: playback of a long sentence can start after one piece
+_MIN_PIECE_CHARS = 25  # shorter fragments sound chopped
+# Natural places to breathe: after punctuation, or before a joining word.
+_BREAK = re.compile(r"(?<=[.!?,;:])\s+|\s+(?=(?:and|but|or|so|which|where|while|with|using|because)\b)")
 
 
 @dataclass
@@ -37,6 +42,21 @@ class Speech:
     @property
     def audio_s(self) -> float:
         return len(self.pcm) / 2 / SAMPLE_RATE
+
+
+def speech_pieces(text: str, longest: int = PIECE_CHARS) -> list[str]:
+    """A long sentence cut at natural breaks, to be spoken part by part. Joined
+    with spaces the pieces give the text back; one with no break stays whole."""
+    pieces: list[str] = []
+    for part in _BREAK.split(text.strip()):
+        if pieces and (
+            len(pieces[-1]) + 1 + len(part) <= longest
+            and (len(pieces[-1]) < _MIN_PIECE_CHARS or len(part) < _MIN_PIECE_CHARS or pieces[-1][-1] not in ".!?,;:")
+        ):
+            pieces[-1] = f"{pieces[-1]} {part}"
+        else:
+            pieces.append(part)
+    return [p for p in pieces if p]
 
 
 def float_to_pcm16(audio: np.ndarray) -> bytes:
@@ -60,7 +80,7 @@ def _load_model(threads: int):
 class Synthesizer:
     """One loaded Kokoro model, reused for every sentence."""
 
-    def __init__(self, voice: str = DEFAULT_VOICE, threads: int = 4, model=None,
+    def __init__(self, voice: str = DEFAULT_VOICE, threads: int = THREADS, model=None,
                  pronunciations: dict[str, str] | None = None) -> None:
         self.voice = voice
         self.pronunciations = pronunciations or {}  # word -> spelling that sounds right

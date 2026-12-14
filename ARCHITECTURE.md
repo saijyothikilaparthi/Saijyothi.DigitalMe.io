@@ -51,14 +51,20 @@ flowchart TB
    provisional) or a BM25 keyword match on a distinctive word. Results are merged by reciprocal rank
    fusion and the top 3 kept. A follow-up that finds nothing ("Is it live?") is retried with an
    earlier question joined on (`memory.py`).
+   Facts marked `only_when_asked` (contact details and invitations to get in touch) are left out
+   unless the question asks about contact, collaboration or client work.
+   A visitor type (picked on the page or said, never guessed; `audience.py`) sets the welcome, a
+   tone line added to the prompt, and which facts answer broad questions about the work
+   (`audiences` in `persona.json`). It never changes the facts.
 5. **Gate:** if no fact qualifies, a fixed "I don't know" reply is returned and no model is called.
 6. **Model** (`llm.py`): a static system prompt, the last turns, the facts inside `<context>`, then
-   the question go to Groq, which streams the reply. A rate limit or failure gives a fixed polite
-   reply. With no key, or `LLM_PROVIDER=ollama`, a local Ollama model is used instead.
+   the question go to Groq, which streams the reply. On a rate limit or failure the two closest public
+   facts are given as written, introduced as such. With no key, or `LLM_PROVIDER=ollama`, a local Ollama model is used instead.
 7. **Checks on the reply:** `LeakGuard` blocks the secret marker from the system prompt, even split
    across pieces. `SentenceFilter` releases whole sentences and drops those with material not in the
    facts. It compares words, not meaning.
-8. **Speech** (`tts.py`, `speaker.py`): each released piece is synthesized in a separate task. Fixed
+8. **Speech** (`tts.py`, `speaker.py`): each released piece is synthesized in a separate task, long
+   sentences in parts of about 80 characters so playback can start sooner. Fixed
    replies are synthesized when the server starts and served from memory.
 9. **Avatar** 📐: where it will run is undecided (see the issues).
 
@@ -82,9 +88,14 @@ flowchart TB
 | Endpoint | Request | Response |
 |---|---|---|
 | `GET /health` | — | `{"status","model","facts"}` |
-| `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3}` | `{"answer","sources":[{id,category,distance}],"links":[{label,url}],"ttft_ms","total_ms"}`; invalid input returns 422. No memory |
+| `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3, "audience"?: recruiter\|client\|developer\|visitor}` | `{"answer","sources":[{id,category,distance}],"links":[{label,url}],"ttft_ms","total_ms"}`; invalid input returns 422. No memory |
 | `WS /ws/chat` | `{"question","k"}`, repeatable on one socket | `sources` (with `links`) → `token`… → `done{ttft_ms,total_ms}`; invalid input returns `{"type":"error"}` and the socket stays open |
-| `WS /ws/talk` | binary PCM messages (≤ 64,000 bytes each); `{"type":"stop"}` when the mic closes | `ready`; per turn `speech_start`, `speech_end`, `transcript`, `sources`, `token`…, `audio{sample_rate,pcm}`… (base64 16-bit mono, ≤ 1 s each), `done{stt_ms,ttft_ms,total_ms,audio_ms}` or `no_speech`; `idle` after stop; `error`. Events carry `turn`; a repeated turn number replaces what was shown |
+| `WS /ws/talk` | optional `?audience=`; binary PCM messages (≤ 64,000 bytes each); `{"type":"stop"}` when the mic closes | `ready`; per turn `speech_start`, `speech_end`, `transcript`, `sources`, `token`…, `audio{sample_rate,pcm}`… (base64 16-bit mono, ≤ 1 s each), `done{stt_ms,ttft_ms,total_ms,audio_ms}` or `no_speech`; `idle` after stop; `error`. Events carry `turn`; a repeated turn number replaces what was shown |
+
+**Limits** (`guardrails/limits.py`): 10 questions a minute and 100 an hour per visitor (IP), 800 a day
+in total; 5 chat and 2 voice connections per visitor (20 and 3 in total); voice audio no faster than a
+microphone and sessions up to 10 minutes. WebSockets from other websites' pages are refused
+(`ALLOWED_ORIGINS`). An over-limit question gets a polite reply (429 on `POST /chat`).
 
 At startup the server loads the facts, the speech-to-text model and, if present, the voice. One
 transcription runs at a time. Chroma and speech work run off the event loop.
@@ -99,7 +110,7 @@ Target: under 630 ms from end of speech to the first avatar frame. It is far fro
 | Speech to text | 150 ms | median 0.87 s (`base.en`), 0.53 s (`tiny.en`) |
 | Search | 30 ms | median 47–96 ms in recent runs |
 | First sentence from the model | 200 ms | 0.46–1.57 s on Groq (12 questions) |
-| Spoken reply starts, from the last word | — | 7.4–16.4 s for model-written replies; about 3 s for fixed ones |
+| Spoken reply starts, from the last word | — | 7.4–16.4 s for model-written replies before sentences were split; 10.3 s in one run for a long answer after, with pauses; about 3 s for fixed ones |
 | Avatar frame | 80 ms | not built |
 
 Speech synthesis is the slowest stage. Measurements of the earlier local model are in
@@ -114,11 +125,13 @@ Speech synthesis is the slowest stage. Measurements of the earlier local model a
 | `backend/app/brain/llm.py` | Groq client (streaming) |
 | `backend/app/brain/keyword.py` | BM25 keyword search |
 | `backend/app/brain/memory.py` | Recent turns and follow-up detection |
+| `backend/app/brain/audience.py` | Visitor types and broad work questions |
 | `backend/app/brain/questions.py` | Skill, introduction, hire and role checks |
 | `backend/app/brain/small_talk.py` | Fixed replies to greetings and the like |
 | `backend/app/brain/eval_retrieval.py` | Search test over `data/eval_questions.json` |
 | `backend/app/guardrails/security.py` | Input cleaning, secret marker, leak guard |
 | `backend/app/guardrails/grounding.py` | Sentence check |
+| `backend/app/guardrails/limits.py` | Rate limits, connection caps, allowed origins |
 | `backend/app/voice/vad.py` | End-of-speech detection |
 | `backend/app/voice/stt.py` | Speech to text, and a benchmark |
 | `backend/app/voice/tts.py` | Text to speech |

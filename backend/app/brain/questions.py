@@ -62,6 +62,13 @@ _TECH = set(
     polymorphism encapsulation recursion pointer pointers database databases algorithm algorithms oop oops
     rag llm""".split()
 )
+# A definition question naming a language is general too ("What is Python indentation?"),
+# unless a word points at the owner or their work.
+_LANGUAGES = set("python java javascript typescript html css sql".split())
+_ABOUT_OWNER = set(
+    """you your yours u ur my me i project projects opulence digital balaguru balaguruai used use using built
+    build experience skill skills level resume portfolio work""".split()
+)
 _LINKING = set("a an the in of and or vs between is are core".split())
 
 
@@ -71,11 +78,29 @@ def is_general_tech_question(question: str) -> bool:
     if not match:
         return False
     words = re.findall(r"[a-z0-9+#]+", match["what"].lower())
+    if any(w in _LANGUAGES for w in words) and not any(w in _ABOUT_OWNER for w in words):
+        return True
     return any(w in _TECH for w in words) and all(w in _TECH or w in _LINKING for w in words)
 
 
+# Facts marked "only_when_asked" (contact details, invitations to get in touch) are
+# searched only for questions like these, so they aren't pushed on every visitor.
+_WANTS_CONTACT = re.compile(
+    r"\b(?:contact\w*|e-?mail\w*|mail|reach|connect\w*|touch|linked ?in|git ?hub|collaborat\w*|freelanc\w*|"
+    r"clients?|project idea|hire (?:you|u)|available|"
+    r"work(?:ing)? (?:together|with (?:me|us|you|u))|work for (?:me|us)|"
+    r"(?:build|make|create|develop|design)\b[^?.!]*\b(?:for (?:me|us|my|our)|(?:me|us) an?)|"
+    r"(?:website|web site|app|application) for (?:me|us|my|our))\b",
+    re.IGNORECASE,
+)
+
+
+def wants_contact(question: str) -> bool:
+    return _WANTS_CONTACT.search(question) is not None
+
+
 # Facts that can be given verbatim.
-FIXED_ANSWER_IDS = ("hire-01", "role-01")
+FIXED_ANSWER_IDS = ("hire-01", "role-01", "client-work-01", "collab-01", "love-01")
 
 _HIRE = re.compile(
     r"\bwhy (?:should|would|must) (?:we|i|they|anyone|someone|a company|companies|an employer) "
@@ -94,6 +119,26 @@ _ROLE = re.compile(
 _ROLE_NAMED = re.compile(
     r"\b(?:are you|would you be) (?:interested in|open to|looking for) (?:a |an |the )?(?P<what>[^?.!]+?)\s+"
     r"(?:roles?|jobs?|positions?)\b",
+    re.IGNORECASE,
+)
+# Client work and collaboration: the model tended to drop the sentence with the email.
+_CLIENT = re.compile(
+    r"\b(?:open to|available for|interested in|accept(?:ing)?|(?:do|can) you (?:take(?: on)?|do))\s+"
+    r"(?:any )?(?:client|freelance) (?:work|projects?)\b"
+    r"|\bcan you (?:build|make|create|develop|design) (?:(?:me|us) )?(?:a |an |my |our )?"
+    r"(?:\w+ )?(?:website|web site|app|application)(?: for (?:me|us|my \w+|our \w+))?\W*$",
+    re.IGNORECASE,
+)
+_COLLABORATE = re.compile(
+    r"\b(?:can|could|shall|may) (?:we|i) (?:collaborate|work together)\b"
+    r"|\b(?:open to|interested in) (?:collaborat\w+|working together)\b"
+    r"|\b(?:want|like|love) to collaborate\b|\bcollaborate with you\b",
+    re.IGNORECASE,
+)
+# Only the open question: "What do you love about Python?" is answered normally.
+_LOVE = re.compile(
+    r"^\W*(?:(?:so|ok|okay|and)\W+)?(?:what (?:all )?(?:things )?do you (?:love|like|enjoy)(?: doing| to do)?(?: the)?(?: most)?"
+    r"|what are your (?:hobbies|interests)(?: and interests| and hobbies)?)(?: sai| jyothi)*\W*$",
     re.IGNORECASE,
 )
 
@@ -122,6 +167,12 @@ def fixed_answer_id(question: str, facts: dict[str, str]) -> str | None:
         fact_id = "hire-01"
     elif _ROLE.search(question):
         fact_id = "role-01"
+    elif _LOVE.match(question):
+        fact_id = "love-01"
+    elif _CLIENT.search(question):
+        fact_id = "client-work-01"
+    elif _COLLABORATE.search(question):
+        fact_id = "collab-01"
     elif (named := _ROLE_NAMED.search(question)) and "role-01" in facts:
         phrase = " ".join(_words(named["what"]))
         fact_id = "role-01" if phrase and f" {phrase} " in f" {' '.join(_words(facts['role-01']))} " else None

@@ -12,7 +12,7 @@ LONG_PAUSE = frames(0.0, 80)  # about 2.6 s: too long to join
 
 
 class TalkSessionTest(unittest.IsolatedAsyncioTestCase):
-    def make(self, texts, gate=None, fail=False, hold_s=0.0, speak=None):
+    def make(self, texts, gate=None, fail=False, hold_s=0.0, speak=None, split=lambda t: [t]):
         self.sent, self.asked = [], []
         texts = iter(texts)
 
@@ -31,7 +31,7 @@ class TalkSessionTest(unittest.IsolatedAsyncioTestCase):
                 raise RuntimeError("model server down")
             yield "token", {"text": f"reply to {question}"}
 
-        return TalkSession(send, EndpointDetector(fake_prob), transcribe, answer, hold_s, speak)
+        return TalkSession(send, EndpointDetector(fake_prob), transcribe, answer, hold_s, speak, split)
 
     def of(self, kind):
         return [m for m in self.sent if m["type"] == kind]
@@ -68,6 +68,19 @@ class TalkSessionTest(unittest.IsolatedAsyncioTestCase):
         await session.feed(SPEECH + PAUSE)
         await session.stop()
         self.assertEqual([m["text"] for m in self.of("token")], ["reply to tell me about your projects"])
+
+    async def test_reply_text_is_spoken_part_by_part(self):
+        spoken = []
+
+        async def speak(part):
+            spoken.append(part)
+            return b"\x00\x00"
+
+        session = self.make(["one"], speak=speak, split=str.split)
+        await session.feed(SPEECH + PAUSE)
+        await session.stop()
+        self.assertEqual(spoken, ["reply", "to", "one"])
+        self.assertEqual(len(self.of("audio")), 3)
 
     async def test_long_pause_is_two_questions(self):
         session = self.make(["one", "two"], gate=(gate := asyncio.Event()))

@@ -13,7 +13,7 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from backend.app.voice.tts import MODEL_FILE, Synthesizer
+from backend.app.voice.tts import MODEL_FILE, Synthesizer, speech_pieces
 
 CACHE_DIR = Path(__file__).resolve().parents[3] / "data" / "tts_cache"  # gitignored
 
@@ -44,6 +44,11 @@ class Speaker:
         for old in set(self.cache_dir.glob("*.pcm")) - wanted:
             old.unlink()  # reworded replies and previous voices
         return made
+
+    def pieces(self, text: str) -> list[str]:
+        """How to speak one piece of reply text: ready audio whole, the rest in parts."""
+        text = text.strip()
+        return [text] if text in self._ready else speech_pieces(text)
 
     async def speak(self, text: str) -> bytes:
         """16-bit mono PCM for one piece of reply text."""

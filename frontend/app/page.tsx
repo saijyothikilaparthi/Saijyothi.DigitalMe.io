@@ -2,19 +2,20 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
+import { AUDIENCES, type AudienceId } from "../lib/audience.ts";
 import { applyEvent, failOpenTurn, isOpen, MAX_QUESTION_CHARS, newTurn, type Turn } from "../lib/chat.ts";
 import { useVoice } from "../lib/useVoice.ts";
 
 const BRAIN_URL = process.env.NEXT_PUBLIC_BRAIN_URL ?? "ws://localhost:8000";
-
-const SUGGESTIONS = ["What projects have you built?", "Where did you study?", "Why should we hire you?"];
 
 export default function Home() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const socket = useRef<WebSocket | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  const voice = useVoice(BRAIN_URL, setTurns);
+  const [audience, setAudience] = useState<AudienceId>("visitor");
+  const voice = useVoice(BRAIN_URL, setTurns, audience);
+  const suggestions = AUDIENCES.find((a) => a.id === audience)!.ask;
   const talking = voice.state !== "off";
   const busy = talking || isOpen(turns.at(-1));
   const voiceStatus = {
@@ -58,7 +59,7 @@ export default function Home() {
     if (!question || busy) return;
     setTurns((t) => [...t, newTurn(question)]);
     setDraft("");
-    send(JSON.stringify({ question }));
+    send(JSON.stringify({ question, audience }));
   }
 
   function submit(e: FormEvent) {
@@ -98,9 +99,17 @@ export default function Home() {
       </section>
 
       <footer>
+        <div className="audience" role="group" aria-label="Who are you?">
+          <span>I&apos;m here as:</span>
+          {AUDIENCES.map((a) => (
+            <button key={a.id} type="button" aria-pressed={a.id === audience} disabled={talking} onClick={() => setAudience(a.id)}>
+              {a.label}
+            </button>
+          ))}
+        </div>
         {turns.length === 0 && (
           <div className="suggestions">
-            {SUGGESTIONS.map((s) => (
+            {suggestions.map((s) => (
               <button key={s} type="button" onClick={() => ask(s)}>
                 {s}
               </button>

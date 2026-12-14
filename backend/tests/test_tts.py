@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from backend.app.voice.tts import SAMPLE_RATE, Synthesizer, float_to_pcm16
+from backend.app.voice.tts import SAMPLE_RATE, Synthesizer, float_to_pcm16, speech_pieces
 
 
 class FakeKokoro:
@@ -12,6 +12,20 @@ class FakeKokoro:
     def create(self, text, voice, lang):
         self.calls.append((text, voice, lang))
         return np.zeros(self.rate, dtype=np.float32), self.rate
+
+
+class PiecesTest(unittest.TestCase):
+    def test_long_sentence_is_cut_at_natural_breaks(self):
+        text = ("I studied a Bachelor of Technology in Computer Science and Engineering at Godavari Institute "
+                "of Engineering and Technology, Rajahmundry, from 2022 to 2026, with a CGPA of 8.94.")
+        pieces = speech_pieces(text)
+        self.assertGreater(len(pieces), 2)
+        self.assertEqual(" ".join(pieces), text)
+        self.assertTrue(all(len(p) <= 100 for p in pieces), pieces)
+
+    def test_short_text_and_numbers_stay_whole(self):
+        self.assertEqual(speech_pieces("You're welcome!"), ["You're welcome!"])
+        self.assertEqual(speech_pieces("It costs 1,000.5 units.", longest=10), ["It costs 1,000.5 units."])
 
 
 class SynthesizerTest(unittest.TestCase):

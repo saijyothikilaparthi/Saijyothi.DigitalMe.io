@@ -22,7 +22,7 @@ type Session = {
   closed: boolean;
 };
 
-export function useVoice(url: string, setTurns: Dispatch<SetStateAction<Turn[]>>) {
+export function useVoice(url: string, setTurns: Dispatch<SetStateAction<Turn[]>>, audience: string) {
   const [state, setState] = useState<VoiceState>("off");
   const [speaking, setSpeaking] = useState(false);
   const [hearing, setHearing] = useState<Hearing>("waiting");
@@ -92,10 +92,11 @@ export function useVoice(url: string, setTurns: Dispatch<SetStateAction<Turn[]>>
       return;
     }
 
-    const socket = new WebSocket(`${url}/ws/talk`);
+    const socket = new WebSocket(`${url}/ws/talk?audience=${encodeURIComponent(audience)}`);
     s.socket = socket;
     const chunker = new Chunker(s.context.sampleRate);
     let ready = false;
+    let lastError = "";
     let muted = false;
     const node = new AudioWorkletNode(s.context, "mic");
     s.node = node;
@@ -121,13 +122,15 @@ export function useVoice(url: string, setTurns: Dispatch<SetStateAction<Turn[]>>
       else if (event.type === "speech_end") setHearing("thinking");
       else if (event.type === "audio") play(s, event.pcm, event.sample_rate);
       else if (event.type === "idle") end(s);
-      else if (event.type === "error") setProblem(event.detail);
+      else if (event.type === "error") setProblem((lastError = event.detail));
       else {
         if (event.type === "done" || event.type === "no_speech") setHearing("waiting");
         setTurns((t) => applyVoiceEvent(t, s.id, event));
       }
     };
-    socket.onclose = () => end(s, "The voice connection was lost.");
+    // A refused connection and an unreachable server look the same to a browser.
+    socket.onclose = () =>
+      end(s, ready ? lastError || "The voice connection was lost." : "I couldn't connect for voice. Please try again in a minute.");
   }
 
   /** Stop listening; wait for answers still on their way. */

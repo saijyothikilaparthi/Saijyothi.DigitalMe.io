@@ -54,7 +54,7 @@ The leak-detection marker is generated once and saved to `data/.canary` (gitigno
 
 ## 2. API server ✅ (verified 2026-12-02)
 ```bash
-.venv/bin/uvicorn backend.app.main:app --port 8000
+.venv/bin/uvicorn backend.app.main:app --port 8000 --ws-max-size 65536
 ```
 Startup loads the search and speech models (the first start downloads them). Wait for `Application startup complete`.
 
@@ -132,6 +132,12 @@ cd -
 
 **Names said wrongly:** add them to `"pronunciation"` in `data/persona.json`, for example `{"Jyothi": "Joethee"}`, and restart the server. Only the audio changes, not the text.
 
+**Contact details:** a fact with `"only_when_asked": true` is used only when someone asks about contact, collaboration or client work.
+
+**Visitor types:** `"audiences"` in `data/persona.json` holds each type's welcome, tone and the fact ids that answer "tell me about your work". If you use this project for yourself, change these too.
+
+**Traffic limits:** the numbers are the defaults in `backend/app/guardrails/limits.py`. If the page is served from anywhere other than `localhost:3000`, set `ALLOWED_ORIGINS` (comma-separated, e.g. `https://your-site.example`) before starting the server. Behind a proxy, add `--proxy-headers --forwarded-allow-ips <proxy address>`, or all visitors share one limit. When deploying, also pass `--ws-max-size 65536`.
+
 ## 4. Avatar 📐
 Not built. Where it will run is undecided; see the GitHub issues.
 
@@ -152,8 +158,8 @@ npm run build && npm start   # production build
 | Symptom | Cause / fix |
 |---|---|
 | Server fails at startup mentioning Ollama or a missing model | No Groq key was found, so it tried the local model. Add `GROQ_API_KEY` to `.env` |
-| Every model-written answer is "Sorry, I can't answer that right now" | Groq refused or is unreachable. The server log shows the reason (`401` means a wrong or expired key) |
-| "I'm getting a lot of questions right now" | Groq's free-plan rate limit. Wait a minute |
+| Answers start "I can't write a full answer right now" | Groq refused or is unreachable. The server log shows the reason (`401` means a wrong or expired key) |
+| The same, only at busy times | Groq's free-plan rate limit. Wait a minute |
 | First start hangs for minutes | Models are downloading (one-time) |
 | Every answer is "I don't have that in my knowledge base yet" | No facts were loaded (all still `TODO`) or nothing matched closely enough (`MAX_DISTANCE`) |
 | Web page opens but every answer is "Sorry, I couldn't answer that" | The browser can't reach the server. If something else holds port 8000 (on Windows, check `netsh interface portproxy show all`), run the server with `--port 8765`, set `NEXT_PUBLIC_BRAIN_URL=ws://localhost:8765` in `frontend/.env.local`, and restart `npm run dev` |

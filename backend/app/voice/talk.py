@@ -69,8 +69,10 @@ class TalkSession:
         self, send: Send, detector: EndpointDetector, transcribe: Transcribe, answer: Answer,
         hold_s: float = MERGE_MS / 1000,   # no reply text sooner than this after end of speech
         speak: Speak | None = None,        # None: text only
+        split: Callable[[str], list[str]] = lambda text: [text],  # parts to speak one at a time
     ) -> None:
         self.speak = speak
+        self.split = split
         self.hold_s = hold_s
         self._send_raw = send
         self._send_lock = asyncio.Lock()
@@ -168,11 +170,12 @@ class TalkSession:
                 nonlocal first_audio
                 try:
                     while (text := await texts.get()) is not None:
-                        pcm = await self.speak(text)
-                        for i in range(0, len(pcm), AUDIO_PIECE_BYTES):
-                            first_audio = first_audio if first_audio is not None else ms()
-                            piece = base64.b64encode(pcm[i : i + AUDIO_PIECE_BYTES]).decode("ascii")
-                            await self.send({"type": "audio", "turn": n, "sample_rate": SPEECH_RATE, "pcm": piece})
+                        for part in self.split(text):
+                            pcm = await self.speak(part)
+                            for i in range(0, len(pcm), AUDIO_PIECE_BYTES):
+                                first_audio = first_audio if first_audio is not None else ms()
+                                piece = base64.b64encode(pcm[i : i + AUDIO_PIECE_BYTES]).decode("ascii")
+                                await self.send({"type": "audio", "turn": n, "sample_rate": SPEECH_RATE, "pcm": piece})
                 except Exception:
                     # The text still gets through.
                     log.exception("speech for voice turn %d failed", n)

@@ -8,7 +8,7 @@ import httpx
 
 from backend.app.brain.llm import HostedLLM, LLMError, load_key
 from backend.app.brain.memory import Conversation
-from backend.app.brain.rag_engine import BUSY_REPLY, UNAVAILABLE_REPLY, RAGEngine, RetrievedChunk
+from backend.app.brain.rag_engine import BUSY_REPLY, OFFLINE_PREFIX, UNAVAILABLE_REPLY, RAGEngine, RetrievedChunk
 
 
 def events(*pieces: str) -> bytes:
@@ -60,14 +60,23 @@ class EngineWithHostedModelTest(unittest.IsolatedAsyncioTestCase):
     async def reply(self, engine, chunks, history=None):
         return "".join([t async for t in engine.astream("Where did you study?", chunks, history)])
 
-    async def test_failure_gives_a_polite_reply_and_is_not_remembered(self):
+    async def test_failure_gives_the_closest_fact_and_is_not_remembered(self):
         chunk = RetrievedChunk("e", "I studied at X.", "education", 0.2)
-        for status, expected in [(500, UNAVAILABLE_REPLY), (429, BUSY_REPLY)]:
+        for status in (500, 429):
             history = Conversation()
             engine = self.engine(lambda r, s=status: httpx.Response(s, text="no"))
             with self.assertLogs("backend.app.brain.rag_engine", "WARNING"):
-                self.assertEqual(await self.reply(engine, [chunk], history), expected)
+                self.assertEqual(await self.reply(engine, [chunk], history), f"{OFFLINE_PREFIX} I studied at X.")
             self.assertEqual(history.questions(), [])
+
+    def test_failure_never_shows_a_private_fact_or_replaces_shown_text(self):
+        from backend.app.brain.llm import LLMError
+
+        private = [RetrievedChunk("p", "Secret.", "x", 0.1, private=True)]
+        public = [RetrievedChunk("e", "I studied at X.", "x", 0.1)]
+        with self.assertLogs("backend.app.brain.rag_engine", "WARNING"):
+            self.assertEqual(RAGEngine._failure_reply(LLMError("down", False), False, private), UNAVAILABLE_REPLY)
+            self.assertEqual(RAGEngine._failure_reply(LLMError("slow", True), True, public), f" {BUSY_REPLY}")
 
     async def test_private_fact_is_never_sent(self):
         sent = []

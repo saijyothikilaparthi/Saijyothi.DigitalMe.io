@@ -33,6 +33,13 @@ class SpeakerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await again.speak(" Hello. "), b"af_heart:Hello.")
         self.assertEqual(synth.calls, [])
 
+    async def test_ready_replies_are_not_cut_but_others_are(self):
+        ready = "Yes, I'm open to client work. If you want me to build a website or an application for you, write."
+        speaker = Speaker(FakeSynthesizer(), self.dir)
+        speaker.prepare([ready])
+        self.assertEqual(speaker.pieces(ready), [ready])
+        self.assertGreater(len(speaker.pieces(ready.replace("Yes", "No"))), 1)
+
     async def test_other_text_is_synthesized_and_not_saved(self):
         speaker = Speaker(synth := FakeSynthesizer(), self.dir)
         speaker.prepare([])
