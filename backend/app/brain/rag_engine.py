@@ -13,16 +13,18 @@ Flow:  question -> hybrid retrieval (vector + keyword) -> prompt(persona rules +
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
-from collections.abc import AsyncIterator, Iterator
+import os
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import chromadb
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
-from backend.app.brain.keyword import keyword_search
+from backend.app.brain.keyword import is_specific_match, keyword_search
 from backend.app.brain.llm import HostedLLM, LLMError, load_key
 from backend.app.brain.memory import Conversation, is_follow_up
 from backend.app.brain.audience import DEFAULT_AUDIENCE, is_work_overview, stated_audience
@@ -46,9 +48,17 @@ DATA_DIR = PROJECT_ROOT / "data"
 PERSONA_PATH = DATA_DIR / "persona.json"
 # Gitignored. Facts here are tagged private and only retrievable with include_private=True.
 PRIVATE_PERSONA_PATH = DATA_DIR / "persona.private.json"
-CHROMA_DIR = DATA_DIR / "chroma"
+# On Vercel only /tmp can be written (and it's emptied when an instance stops), so the search
+# index, the marker and the embedding model go there; Vercel sets VERCEL=1.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+WRITABLE_DIR = Path("/tmp/digital-me") if ON_VERCEL else DATA_DIR
+CHROMA_DIR = WRITABLE_DIR / "chroma"
 # Gitignored. The leak-detection marker, kept so the system prompt is the same after a restart.
-CANARY_PATH = DATA_DIR / ".canary"
+# On Vercel set CANARY_TOKEN, or each new instance makes its own.
+CANARY_PATH = WRITABLE_DIR / ".canary"
+# Facts embedded at once when the index is built. All 65 in one batch peaked at 760 MB of
+# memory; batches of 8 at 375 MB (measured 2026-12-15).
+EMBED_BATCH = 8
 
 COLLECTION_NAME = "knowledge_base"
 # Cosine distance: 0 = identical, 2 = opposite. Chunks above this are treated as irrelevant
@@ -139,7 +149,14 @@ class RAGEngine:
         # One instance for the process: Chroma's default embedding function reloads the
         # model on every call. Same model, so stored vectors stay compatible.
         self.embed = ONNXMiniLM_L6_V2()
+        if ON_VERCEL:
+            # Downloaded on first use; the default under the home folder isn't writable there.
+            self.embed.DOWNLOAD_PATH = WRITABLE_DIR / "onnx_models" / self.embed.MODEL_NAME
+        WRITABLE_DIR.mkdir(parents=True, exist_ok=True)
         self.canary = load_canary(CANARY_PATH)
+        # Signs the typed chat's memory (memory.py). Derived from the marker, so every server
+        # instance sharing CANARY_TOKEN accepts the same memory and nothing else is configured.
+        self.memory_key = hashlib.sha256(b"memory:" + self.canary.encode()).digest()
         self.system_prompt = self._build_system_prompt()
 
     # ---------- ingestion ----------
@@ -166,7 +183,7 @@ class RAGEngine:
         self.collection.upsert(
             ids=[f["id"] for f in facts],
             documents=texts,
-            embeddings=self.embed(texts),
+            embeddings=[v for i in range(0, len(texts), EMBED_BATCH) for v in self.embed(texts[i:i + EMBED_BATCH])],
             metadatas=[
                 {
                     "category": f.get("category", "general"),
@@ -178,6 +195,13 @@ class RAGEngine:
             ],
         )
         return len(facts)
+
+    def public_facts(self) -> dict[str, str]:
+        """Public facts by id: the only ones a memory token may bring back."""
+        return {
+            f["id"]: f["text"] for f in self.persona.get("core_facts", [])
+            if f.get("visibility") == "public" and not f["text"].strip().upper().startswith("TODO")
+        }
 
     # ---------- retrieval ----------
 
@@ -257,7 +281,11 @@ class RAGEngine:
             if found := [ranked[i] for i in lead if i in ranked][:k]:
                 return found
         vector_hits = [i for i, c in ranked.items() if c.distance <= MAX_DISTANCE]
-        keyword_hits = keyword_search(query, {i: c.text for i, c in ranked.items()})
+        # A fact far in meaning gets in by keyword only on a name or several shared words.
+        keyword_hits = [
+            i for i in keyword_search(query, {i: c.text for i, c in ranked.items()})
+            if ranked[i].distance <= MAX_DISTANCE or is_specific_match(query, ranked[i].text)
+        ]
 
         scores: dict[str, float] = {}
         for ranking in (list(ranked), keyword_hits):
@@ -339,7 +367,7 @@ class RAGEngine:
         return ReplyFilter(self.canary, [c.text for c in chunks] + earlier + [identity["name"], identity["title"]])
 
     def _build_system_prompt(self) -> str:
-        """Static per process, so Ollama's prompt cache can reuse it."""
+        """The same for every request, so the provider can reuse its cached prompt prefix."""
         ident = self.persona["identity"]
         voice = self.persona["voice"]
         rules = "\n".join(f"- {r}" for r in voice["rules"])
@@ -371,7 +399,7 @@ class RAGEngine:
     def build_messages(
         self, question: str, chunks: list[RetrievedChunk], history: Conversation | None = None
     ) -> list[dict]:
-        """System prompt, earlier turns exactly as they were sent (so Ollama can reuse its
+        """System prompt, earlier turns exactly as they were sent (so the provider can reuse its
         cached prefix), then this turn. Earlier replies are the filtered ones the visitor saw."""
         tone = self._audience(history.audience).get("tone") if history else None
         system = f"{self.system_prompt}\n\n{tone}" if tone else self.system_prompt
@@ -392,11 +420,6 @@ class RAGEngine:
         if private.intersection(sending):
             raise ValueError("private facts must not be sent to a hosted model")
 
-    def _generate(self, messages: list[dict]) -> Iterator[str]:
-        if not self.hosted:
-            raise LLMError("GROQ_API_KEY is not set")
-        yield from self.hosted.stream(messages, TEMPERATURE)
-
     async def _agenerate(self, messages: list[dict]) -> AsyncIterator[str]:
         if not self.hosted:
             raise LLMError("GROQ_API_KEY is not set")
@@ -414,34 +437,7 @@ class RAGEngine:
             return " ".join([OFFLINE_PREFIX, *(c.text for c in closest)])
         return reply
 
-    # ---------- generation (sync: CLI / scripts) ----------
-
-    def stream_answer(self, question: str, k: int = 3) -> Iterator[str]:
-        chunks = self.retrieve(question, k)
-        if not chunks:
-            yield self._reply_without_facts(question)
-            return
-        if fixed := self._fixed_reply(question, chunks):
-            yield fixed
-            return
-        self._guard_hosted(chunks)
-        out = self._reply_filter(chunks)
-        try:
-            for text in self._generate(self.build_messages(question, chunks)):
-                if safe := out.feed(text):
-                    yield safe
-                if out.leaked:
-                    return
-        except LLMError as exc:
-            yield self._failure_reply(exc, bool(out.sentences.kept), chunks)
-            return
-        if rest := out.flush():
-            yield rest
-
-    def answer(self, question: str, k: int = 3) -> str:
-        return "".join(self.stream_answer(question, k))
-
-    # ---------- generation (async: FastAPI) ----------
+    # ---------- generation ----------
 
     async def aretrieve(
         self, query: str, k: int = 3, include_private: bool = False, previous: list[str] | None = None,
@@ -462,7 +458,7 @@ class RAGEngine:
             yield fixed
             # After the yield: a voice reply cancelled before it was sent isn't remembered.
             if history is not None:
-                history.add(clean_input(question), [c.text for c in chunks], fixed)
+                history.add(clean_input(question), [c.id for c in chunks], [c.text for c in chunks], fixed)
             return
         self._guard_hosted(chunks, history)
         out = self._reply_filter(chunks, history)
@@ -481,7 +477,7 @@ class RAGEngine:
             shown.append(rest)
             yield rest
         if history is not None and out.sentences.kept:
-            history.add(clean_input(question), [c.text for c in chunks], "".join(shown))
+            history.add(clean_input(question), [c.id for c in chunks], [c.text for c in chunks], "".join(shown))
 
     async def awarmup(self) -> None:
         """Fail at server start, not at the first question, when there is no model to call."""
@@ -493,20 +489,21 @@ if __name__ == "__main__":
     import sys
     import time
 
-    engine = RAGEngine()
-    print(f"Ingested {engine.ingest_persona()} facts into '{COLLECTION_NAME}'.")
-    q = " ".join(sys.argv[1:]) or "What are you building right now?"
-    print(f"\nQ: {q}")
-    for c in engine.retrieve(q):
-        print(f"  [{c.distance:.3f}] {c.id}: {c.text}")
-    t0 = time.perf_counter()
-    first = None
-    print("A: ", end="", flush=True)
-    links = engine.links_for(engine.retrieve(q))
-    for tok in engine.stream_answer(q):
-        if first is None:
-            first = time.perf_counter() - t0
-        print(tok, end="", flush=True)
-    print(f"\n\n(time to first token: {first:.2f}s, total: {time.perf_counter() - t0:.2f}s)")
-    for link in links:
-        print(f"{link['label']}: {link['url']}")
+    async def main(question: str) -> None:
+        engine = RAGEngine()
+        print(f"Ingested {engine.ingest_persona()} facts into '{COLLECTION_NAME}'.")
+        print(f"\nQ: {question}")
+        chunks = engine.retrieve(question)
+        for c in chunks:
+            print(f"  [{c.distance:.3f}] {c.id}: {c.text}")
+        t0 = time.perf_counter()
+        first = None
+        print("A: ", end="", flush=True)
+        async for tok in engine.astream(question, chunks):
+            first = first or time.perf_counter() - t0
+            print(tok, end="", flush=True)
+        print(f"\n\n(time to first token: {first or 0:.2f}s, total: {time.perf_counter() - t0:.2f}s)")
+        for link in engine.links_for(chunks):
+            print(f"{link['label']}: {link['url']}")
+
+    asyncio.run(main(" ".join(sys.argv[1:]) or "What are you building right now?"))

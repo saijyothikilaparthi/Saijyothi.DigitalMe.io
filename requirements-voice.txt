@@ -1,0 +1,13 @@
+# Speech on the laptop: speech-to-text, end-of-speech detection and the Kokoro voice.
+# Install after requirements.txt. Not used by the hosted (text-only) server, which
+# would go over Vercel's 500 MB limit with these.
+faster-whisper==1.2.1
+ctranslate2==4.9.1
+av==19.0.2
+kokoro-onnx==0.6.1
+phonemizer==3.6.0
+espeakng-loader==0.2.4
+# phonemizer needs these (kept pinned)
+dlinfo==2.0.0
+joblib==1.6.0
+cloudpickle==3.1.3

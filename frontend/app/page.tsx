@@ -3,18 +3,24 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { AUDIENCES, type AudienceId } from "../lib/audience.ts";
-import { applyEvent, failOpenTurn, isOpen, MAX_QUESTION_CHARS, newTurn, type Turn } from "../lib/chat.ts";
+import { serverUrl } from "../lib/brain.ts";
+import { applyEvent, failOpenTurn, isOpen, MAX_QUESTION_CHARS, newTurn, type ServerEvent, type Turn } from "../lib/chat.ts";
+import { illustrationFor } from "../lib/illustrations.ts";
+import { readEvents } from "../lib/sse.ts";
 import { useVoice } from "../lib/useVoice.ts";
+import { ClayIcon } from "./ClayIcon.tsx";
 
-const BRAIN_URL = process.env.NEXT_PUBLIC_BRAIN_URL ?? "ws://localhost:8000";
+// "off" hides the Talk button, for a server without speech (the hosted one).
+const VOICE_ON = process.env.NEXT_PUBLIC_VOICE !== "off";
 
 export default function Home() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
-  const socket = useRef<WebSocket | null>(null);
+  // The server's signed memory of the last few turns, sent back with each question.
+  const memory = useRef<string | undefined>(undefined);
   const end = useRef<HTMLDivElement>(null);
   const [audience, setAudience] = useState<AudienceId>("visitor");
-  const voice = useVoice(BRAIN_URL, setTurns, audience);
+  const voice = useVoice(serverUrl("ws"), setTurns, audience);
   // Suggestions stay after each answer; ones already asked are dropped.
   const asked = new Set(turns.map((t) => t.question.toLowerCase()));
   const suggestions = AUDIENCES.find((a) => a.id === audience)!.ask.filter((s) => !asked.has(s.toLowerCase()));
@@ -33,35 +39,37 @@ export default function Home() {
     finishing: "Finishing the answer…",
   }[voice.state];
 
-  useEffect(() => () => socket.current?.close(), []);
   useEffect(() => {
     // Braces matter: newer browsers return a value here, which React would call as a cleanup.
     end.current?.scrollIntoView({ block: "end" });
   }, [turns]);
 
-  // One socket for the visit: the server remembers recent turns per connection.
-  function send(message: string) {
-    const open = socket.current;
-    if (open?.readyState === WebSocket.OPEN) {
-      open.send(message);
-      return;
-    }
-    const ws = new WebSocket(`${BRAIN_URL}/ws/chat`);
-    socket.current = ws;
-    ws.onopen = () => ws.send(message);
-    ws.onmessage = (e) => setTurns((t) => applyEvent(t, JSON.parse(e.data)));
-    ws.onclose = () => {
-      // Ignore a socket that has already been replaced.
-      if (socket.current === ws) setTurns(failOpenTurn);
-    };
-  }
-
-  function ask(text: string) {
+  // One request per question; the reply streams back as Server-Sent Events.
+  async function ask(text: string) {
     const question = text.trim();
     if (!question || busy) return;
     setTurns((t) => [...t, newTurn(question)]);
     setDraft("");
-    send(JSON.stringify({ question, audience }));
+    try {
+      const response = await fetch(`${serverUrl("http")}/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question, audience, memory: memory.current }),
+      });
+      if (!response.ok || !response.body) {
+        // A refusal (too many questions, another site) comes with a reason to show.
+        const reason = await response.json().then((r) => (typeof r.detail === "string" ? r.detail : undefined), () => undefined);
+        setTurns((t) => failOpenTurn(t, reason));
+        return;
+      }
+      for await (const event of readEvents<ServerEvent>(response.body)) {
+        if (event.type === "done" && event.memory) memory.current = event.memory;
+        setTurns((t) => applyEvent(t, event));
+      }
+    } catch {
+      // Network failure: handled below.
+    }
+    setTurns(failOpenTurn); // no change if the answer finished
   }
 
   function submit(e: FormEvent) {
@@ -72,32 +80,49 @@ export default function Home() {
   return (
     <main>
       <header>
-        <h1>Sai Jyothi Kilaparthi</h1>
-        <p>You&apos;re chatting with my digital twin, an AI that answers from facts about me. It can make mistakes.</p>
-        <p className="notice">Your questions (typed, or spoken and turned into text) may be processed by an outside AI service (Groq), so don&apos;t share anything private.</p>
+        <div className="intro">
+          <h1>Saijyothi Kilaparthi</h1>
+          <p>You&apos;re chatting with my digital twin, an AI that answers from facts about me. It can make mistakes.</p>
+          <p className="notice">Your questions (typed, or spoken and turned into text) may be processed by an outside AI service (Groq), so don&apos;t share anything private.</p>
+        </div>
+        <div className="hero">
+          <ClayIcon name="laptop" size={56} />
+          <ClayIcon name="cap" size={56} />
+          <ClayIcon name="robot" size={56} />
+          <ClayIcon name="rocket" size={56} />
+        </div>
       </header>
 
       <section aria-live="polite" className="turns">
+        {turns.length === 0 && (
+          <div className="welcome">
+            <ClayIcon name="robot" size={96} />
+            <p>Hi there! Pick a question below, or ask me about my projects, skills, studies or goals.</p>
+          </div>
+        )}
         {turns.map((turn, i) => (
           <article key={i}>
             <p className="question">{turn.question}</p>
-            <div className={`answer ${turn.status}`}>
-              <p>{turn.answer || (turn.status === "waiting" ? "Thinking…" : "")}</p>
-              {turn.topics.length > 0 && turn.status === "done" && (
-                <p className="topics">Answered from: {turn.topics.join(" · ")}</p>
-              )}
-              {/* Links, like topics, only for answers that used facts. */}
-              {turn.links.length > 0 && turn.topics.length > 0 && turn.status === "done" && (
-                <ul>
-                  {turn.links.map((link) => (
-                    <li key={link.url}>
-                      <a href={link.url} target="_blank" rel="noreferrer">
-                        {link.label}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
+            <div className="answer-row">
+              <ClayIcon name={illustrationFor(turn.status === "done" ? turn.topics : [])} size={44} />
+              <div className={`answer ${turn.status}`}>
+                <p>{turn.answer || (turn.status === "waiting" ? "Thinking…" : "")}</p>
+                {turn.topics.length > 0 && turn.status === "done" && (
+                  <p className="topics">Answered from: {turn.topics.join(" · ")}</p>
+                )}
+                {/* Links, like topics, only for answers that used facts. */}
+                {turn.links.length > 0 && turn.topics.length > 0 && turn.status === "done" && (
+                  <ul>
+                    {turn.links.map((link) => (
+                      <li key={link.url}>
+                        <a href={link.url} target="_blank" rel="noreferrer">
+                          {link.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           </article>
         ))}
@@ -127,15 +152,17 @@ export default function Home() {
           {talking && voice.problem && ` ${voice.problem}`}
         </p>
         <form onSubmit={submit}>
-          <button
-            type="button"
-            className={talking ? "mic on" : "mic"}
-            onClick={talking ? voice.stop : voice.start}
-            disabled={voice.state === "finishing" || (!talking && isOpen(turns.at(-1)))}
-            aria-pressed={talking}
-          >
-            {!talking ? "Talk" : voice.state === "listening" && voice.hearing === "hearing" ? "Done" : "Stop"}
-          </button>
+          {VOICE_ON && (
+            <button
+              type="button"
+              className={talking ? "mic on" : "mic"}
+              onClick={talking ? voice.stop : voice.start}
+              disabled={voice.state === "finishing" || (!talking && isOpen(turns.at(-1)))}
+              aria-pressed={talking}
+            >
+              {!talking ? "Talk" : voice.state === "listening" && voice.hearing === "hearing" ? "Done" : "Stop"}
+            </button>
+          )}
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

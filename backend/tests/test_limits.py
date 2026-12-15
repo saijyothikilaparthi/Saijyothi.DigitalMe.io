@@ -62,41 +62,48 @@ class LimitsTest(unittest.TestCase):
         self.assertTrue(origin_allowed(None))
         self.assertFalse(origin_allowed("https://example.com"))
 
+    def test_the_servers_own_page_is_allowed(self):
+        self.assertTrue(origin_allowed("https://abc-def.trycloudflare.com", host="abc-def.trycloudflare.com"))
+        self.assertTrue(origin_allowed("http://localhost:8765", host="localhost:8765"))
+        self.assertFalse(origin_allowed("https://evil.example", host="abc-def.trycloudflare.com"))
+        self.assertFalse(origin_allowed("https://abc-def.trycloudflare.com.evil.example", host="abc-def.trycloudflare.com"))
+
 
 class EndpointLimits(unittest.TestCase):
     """The endpoints with the limits already used up, so no model is needed."""
 
     def setUp(self):
-        app.state.engine = None
+        app.state.ready = True  # skip loading the models
+        app.state.engine = app.state.stt = None
         app.state.limits = Limits(per_minute=0, connections_each=1)
         self.client = TestClient(app)  # not a context manager: the real startup doesn't run
 
-    def test_http_question_over_the_limit(self):
-        self.assertEqual(self.client.post("/chat", json={"question": "hi"}).status_code, 429)
+    def test_question_over_the_limit_gets_the_reason(self):
+        r = self.client.post("/chat", json={"question": "hi"})
+        self.assertEqual((r.status_code, r.json()["detail"]), (429, LIMIT_REPLY))
+        self.assertEqual(app.state.limits._open["chat"], {})  # released again
 
-    def test_socket_question_over_the_limit_gets_the_reason(self):
-        with self.client.websocket_connect("/ws/chat") as ws:
-            ws.send_json({"question": "hi"})
-            self.assertEqual(ws.receive_json(), {"type": "token", "text": LIMIT_REPLY})
-            self.assertEqual(ws.receive_json()["type"], "done")
+    def test_too_many_answers_at_once(self):
+        app.state.limits.connect("chat", "testclient")
+        r = self.client.post("/chat", json={"question": "hi"})
+        self.assertEqual(r.status_code, 429)
+        self.assertIn("at once", r.json()["detail"])
 
-    def test_other_origin_and_extra_connection_are_closed(self):
+    def test_other_websites_are_refused(self):
+        r = self.client.post("/chat", json={"question": "hi"}, headers={"origin": "https://example.com"})
+        self.assertEqual(r.status_code, 403)
         with self.assertRaises(WebSocketDisconnect):
-            with self.client.websocket_connect("/ws/chat", headers={"origin": "https://example.com"}):
-                pass
-        with self.client.websocket_connect("/ws/chat"):
-            with self.assertRaises(WebSocketDisconnect):
-                with self.client.websocket_connect("/ws/chat"):
-                    pass
-        with self.client.websocket_connect("/ws/chat"):
-            pass  # the first one was released
+            with self.client.websocket_connect("/ws/talk", headers={"origin": "https://example.com"}) as ws:
+                ws.receive_json()
 
-    def test_bad_input_gets_an_error_and_the_socket_stays_open(self):
-        with self.client.websocket_connect("/ws/chat") as ws:
-            for send, value in [(ws.send_bytes, b"\x00"), (ws.send_text, "[" * 100_000), (ws.send_text, "[" * 3000),
-                                (ws.send_text, "hello"), (ws.send_text, '{"question": ""}')]:
-                send(value)
-                self.assertEqual(ws.receive_json()["type"], "error")
+    def test_bad_input_is_rejected(self):
+        for body in [{}, {"question": ""}, {"question": "x" * 501}, {"question": "hi", "audience": "boss"},
+                     {"question": "hi", "memory": "x" * 20_000}]:
+            self.assertEqual(self.client.post("/chat", json=body).status_code, 422, body)
+
+    def test_voice_off_says_so(self):
+        with self.client.websocket_connect("/ws/talk") as ws:
+            self.assertIn("Voice isn't available", ws.receive_json()["detail"])
 
 
 if __name__ == "__main__":

@@ -18,13 +18,12 @@ def events(*pieces: str) -> bytes:
 
 
 def hosted(handler) -> HostedLLM:
-    return HostedLLM("k", "openai/gpt-oss-20b", httpx.MockTransport(handler), httpx.MockTransport(handler))
+    return HostedLLM("k", "openai/gpt-oss-20b", httpx.MockTransport(handler))
 
 
 class HostedLLMTest(unittest.IsolatedAsyncioTestCase):
     async def test_streams_reply_text_without_reasoning(self):
         llm = hosted(lambda r: httpx.Response(200, content=events("AI‑native ", "developer.")))
-        self.assertEqual("".join(llm.stream([], 0.1)), "AI-native developer.")
         self.assertEqual([t async for t in llm.astream([], 0.1)], ["AI-native ", "developer."])
 
     async def test_rate_limit_is_marked_busy(self):
@@ -38,7 +37,7 @@ class HostedLLMTest(unittest.IsolatedAsyncioTestCase):
             raise httpx.ConnectError("no network")
 
         with self.assertRaises(LLMError):
-            list(hosted(refuse).stream([], 0.1))
+            [t async for t in hosted(refuse).astream([], 0.1)]
 
     def test_key_is_read_from_env_file(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", clear=True):

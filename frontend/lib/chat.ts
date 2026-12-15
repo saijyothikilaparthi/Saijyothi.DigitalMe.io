@@ -1,4 +1,4 @@
-// Turns the events of WS /ws/chat into what the page shows.
+// Turns the events of POST /chat (streamed) into what the page shows.
 
 export type Link = { label: string; url: string };
 
@@ -15,7 +15,7 @@ export type ServerEvent =
   | { type: "sources"; links: Link[] }
   | { type: "topics"; topics: string[] }
   | { type: "token"; text: string }
-  | { type: "done" }
+  | { type: "done"; memory?: string }
   | { type: "error"; detail: string };
 
 export const MAX_QUESTION_CHARS = 500; // the server's limit
@@ -60,13 +60,14 @@ export function applyToTurn(turn: Turn, event: ServerEvent): Turn {
   }
 }
 
-/** The connection dropped or the server refused: close the open question. */
-export function failOpenTurn(turns: Turn[]): Turn[] {
+/** The connection dropped or the server refused (with its reason, if it gave one):
+ * close the open question. */
+export function failOpenTurn(turns: Turn[], reason?: string): Turn[] {
   const last = turns.at(-1);
-  return last && isOpen(last) && !last.voiceId ? [...turns.slice(0, -1), fail(last)] : turns;
+  return last && isOpen(last) && !last.voiceId ? [...turns.slice(0, -1), fail(last, reason)] : turns;
 }
 
-export function fail(turn: Turn): Turn {
+export function fail(turn: Turn, reason = FAILED_REPLY): Turn {
   // Keep any text already received.
-  return { ...turn, answer: turn.answer || FAILED_REPLY, status: "failed" };
+  return { ...turn, answer: turn.answer || reason, status: "failed" };
 }

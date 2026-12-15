@@ -24,10 +24,15 @@ ALLOWED_ORIGINS = frozenset(
 )
 
 
-def origin_allowed(origin: str | None, allowed: frozenset[str] = ALLOWED_ORIGINS) -> bool:
+def origin_allowed(origin: str | None, allowed: frozenset[str] = ALLOWED_ORIGINS, host: str | None = None) -> bool:
     """Browsers always send Origin, so this stops other websites using the twin from
-    their visitors' browsers. Scripts can send any value or none; limits cover them."""
-    return origin is None or origin.rstrip("/") in allowed
+    their visitors' browsers. Scripts can send any value or none; limits cover them.
+
+    The server's own page (same address as `host`, the Host the browser connected to) is
+    always allowed, so a shared link works whatever address the tunnel gives it."""
+    if origin is None or origin.rstrip("/") in allowed:
+        return True
+    return host is not None and origin.rstrip("/").split("://", 1)[-1].lower() == host.lower()
 
 
 class Limits:

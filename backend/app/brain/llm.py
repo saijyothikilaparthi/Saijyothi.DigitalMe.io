@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import httpx
@@ -74,13 +74,11 @@ class HostedLLM:
         self,
         key: str,
         model: str = DEFAULT_MODEL,
-        transport: httpx.BaseTransport | None = None,
-        async_transport: httpx.AsyncBaseTransport | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.model = model
         headers = {"Authorization": f"Bearer {key}"}
-        self.client = httpx.Client(headers=headers, timeout=TIMEOUT_S, transport=transport)
-        self.aclient = httpx.AsyncClient(headers=headers, timeout=TIMEOUT_S, transport=async_transport)
+        self.aclient = httpx.AsyncClient(headers=headers, timeout=TIMEOUT_S, transport=transport)
 
     def _body(self, messages: list[dict], temperature: float) -> dict:
         body = {
@@ -93,19 +91,6 @@ class HostedLLM:
         if "gpt-oss" in self.model:
             body["reasoning_effort"] = "low"
         return body
-
-    def stream(self, messages: list[dict], temperature: float) -> Iterator[str]:
-        try:
-            with self.client.stream("POST", URL, json=self._body(messages, temperature)) as response:
-                if response.status_code != 200:
-                    _check(response.status_code, response.read().decode(errors="replace"))
-                for line in response.iter_lines():
-                    if (text := _text_of(line)) is None:
-                        return
-                    if text:
-                        yield text
-        except httpx.HTTPError as exc:
-            raise LLMError(f"{type(exc).__name__}: {exc}") from exc
 
     async def astream(self, messages: list[dict], temperature: float) -> AsyncIterator[str]:
         try:
