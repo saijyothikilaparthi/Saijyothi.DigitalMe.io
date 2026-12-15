@@ -45,6 +45,27 @@ def _verb_stem(word: str) -> str:
     return word
 
 
+def is_specific_match(query: str, text: str) -> bool:
+    """Whether a keyword match says enough on its own to use a fact that is far in meaning.
+
+    True if the query and the fact share two or more words, or one word that the fact writes
+    as a name: with a capital not at the start of a sentence, or a digit ('React', 'LLMs',
+    'PostgreSQL', 'Opulence'). One plain shared word ('good', 'simple', 'look') is not enough:
+    "The one good." used to pull in "my dream is to build a good home"."""
+    shared = set(tokenize(query)) & set(tokenize(text))
+    if len(shared) >= 2:
+        return True
+    names: set[str] = set()
+    for m in re.finditer(r"[A-Za-z0-9+#]+(?:-[A-Za-z0-9+#]+)*", text):
+        word = m.group()
+        sentence_start = not text[: m.start()].strip() or text[: m.start()].rstrip()[-1] in ".!?:;"
+        if any(c.isdigit() for c in word) or any(c.isupper() for c in word[1:]) or (
+            word[0].isupper() and not sentence_start
+        ):
+            names.update(tokenize(word))
+    return bool(shared & names)
+
+
 def keyword_search(query: str, docs: dict[str, str]) -> list[str]:
     """Ids of docs sharing a distinctive word with the query, best BM25 score first."""
     tokenized = {i: Counter(tokenize(text)) for i, text in docs.items()}

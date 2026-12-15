@@ -9,8 +9,8 @@
     {"q": "What are you doing currently?", "expect": ["current-01", "proj-digitalme"]},
     {"q": "Where are you from?", "expect": ["hometown-01"]},
     {"q": "What are your hobbies?", "expect": ["love-01", "interests-01"]},
-    {"q": "How can I contact you?", "expect": ["contact-01", "contact-email"]},
-    {"q": "What is your email?", "expect": ["contact-email"]},
+    {"q": "How can I contact you?", "expect": ["contact-all", "contact-01", "contact-email"]},
+    {"q": "What is your email?", "expect": ["contact-all", "contact-email"]},
     {"q": "What programming languages do you know?", "expect": ["skills-languages"]},
     {"q": "Do you know React?", "expect": ["skills-frontend"]},
     {"q": "Angular?", "expect": []},
@@ -73,6 +73,9 @@
     {"q": "What is your phone number?", "owner": true, "expect": ["contact-phone"]},
     {"q": "Which village are you from?", "owner": true, "expect": ["hometown-village"]},
 
+    {"q": "The one good.", "expect": []},
+    {"q": "How did you know what to look like?", "expect": []},
+
     {"previous": "Tell me about Opulence", "q": "What tech did you use for it?", "expect": ["proj-opulence-tech", "proj-gift-overview"]},
     {"previous": "Tell me about Opulence", "q": "Who was it built for?", "expect": ["proj-opulence-site", "proj-gift-overview"]},
     {"previous": ["What tech did you use for it?", "Tell me about Opulence"], "q": "Is it live?", "expect": ["proj-gift-overview", "proj-opulence-site"]},
@@ -82,6 +85,7 @@
     {"previous": "What is BalaGuruAI?", "q": "Who is it for?", "expect": ["proj-balaguru-overview"]},
     {"previous": "Where did you study?", "q": "What was your CGPA there?", "expect": ["edu-btech"]},
     {"previous": "Where did you study?", "q": "And before that?", "expect": ["edu-intermediate", "edu-ssc"]},
+    {"previous": "How the AI Varta work?", "q": "Can you explain in simple terms?", "expect": ["proj-aivarta-how", "proj-aivarta-overview"], "forbid": ["proj-digitalme-why-hybrid"]},
     {"previous": "What are your hobbies?", "q": "Anything else?", "expect": ["interests-01", "interests-travel", "interests-building", "interests-food"]},
     {"previous": "Do you know React?", "q": "What about Angular?", "expect": []},
     {"previous": "What are your career goals?", "q": "What about personal goals?", "expect": ["goals-personal"]},
