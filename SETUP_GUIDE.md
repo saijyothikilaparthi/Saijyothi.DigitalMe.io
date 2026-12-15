@@ -172,16 +172,11 @@ cd frontend && npm run build:share && cd ..       # 1. page as plain files in fr
 - Stop sharing: Ctrl+C in the tunnel terminal. Quick tunnels are meant for testing and have no uptime guarantee.
 
 ## 7. Deploy on Vercel (manual, typed chat) 🚧 (prepared 2026-12-15)
-The page and the server are two Vercel projects made from the same GitHub repo. The hosted server is text-only: `requirements.txt` holds only the server's packages (382 MB installed; Vercel's Python limit is 500 MB), and speech turns itself off when `requirements-voice.txt` isn't installed. Vercel deploys what is pushed to GitHub, so commit and push first.
+One Vercel project holds both parts as **Services** (Vercel beta, free on Hobby): `vercel.json` defines the `server` service (repo root, FastAPI, `server.py`) and the `page` service (`frontend`, Next.js), and sends `/chat` and `/health` to the server and everything else to the page. One address serves both, so no CORS list or server address setting is needed: the page talks to the address it was loaded from. The hosted server is text-only: `requirements.txt` holds only the server's packages (382 MB installed; Vercel's Python limit is 500 MB), and speech turns itself off when `requirements-voice.txt` isn't installed. Vercel deploys what is pushed to GitHub, so commit and push first.
 
-**Project 1, the server** (vercel.com → Add New → Project → import the repo):
-- Root Directory: the repo root. Framework Preset: FastAPI (or Other). Vercel finds `server.py`, reads `.python-version` (3.12) and installs `requirements.txt`; `vercel.json` leaves the page, docs and tests out of the bundle.
-- Environment variables: `GROQ_API_KEY`; `CANARY_TOKEN` (any random text, e.g. from `python3 -c "import secrets; print('CNRY-' + secrets.token_hex(8))"`); `ALLOWED_ORIGINS` (the page's address, added after project 2 exists, e.g. `https://your-page.vercel.app`; redeploy after changing it).
-- Check: `https://<server>.vercel.app/health` shows `"facts": 65`. The first request after a quiet spell downloads the search model (79 MB) and builds the index, so it is slow.
-
-**Project 2, the page** (import the same repo again):
-- Root Directory: `frontend`. Framework Preset: Next.js.
-- Environment variables: `NEXT_PUBLIC_BRAIN_URL=https://<server>.vercel.app` and `NEXT_PUBLIC_VOICE=off` (hides Talk). Both are fixed at build time, so redeploy after changing them.
+- vercel.com → Add New → Project → import the repo. Root Directory `./`; Application Preset **Services** (Vercel reads `vercel.json`).
+- Environment variables: `GROQ_API_KEY`; `CANARY_TOKEN` (random text from `python3 -c "import secrets; print('CNRY-' + secrets.token_hex(8))"`, so every server instance signs memory the same way); `NEXT_PUBLIC_VOICE=off` (hides Talk; fixed at build time, so redeploy after changing it).
+- Check: `https://<project>.vercel.app/health` shows `"facts": 65`, then ask a question on the page. The first request after a quiet spell downloads the search model (79 MB) and builds the index, so it is slow.
 
 **On Vercel:** files can only be written to `/tmp` (the server uses it when `VERCEL` is set); typed chat is streamed over HTTP (no 5-minute WebSocket limit applies) and its memory travels with the page; rate limits are counted per server instance; visitors are told apart by `X-Forwarded-For`.
 
