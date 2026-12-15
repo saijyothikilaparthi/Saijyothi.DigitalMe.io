@@ -100,7 +100,7 @@ def wants_contact(question: str) -> bool:
 
 
 # Facts that can be given verbatim.
-FIXED_ANSWER_IDS = ("hire-01", "role-01", "client-work-01", "collab-01", "love-01")
+FIXED_ANSWER_IDS = ("hire-01", "role-01", "client-work-01", "collab-01", "love-01", "contact-all")
 
 _HIRE = re.compile(
     r"\bwhy (?:should|would|must) (?:we|i|they|anyone|someone|a company|companies|an employer) "
@@ -133,6 +133,15 @@ _COLLABORATE = re.compile(
     r"\b(?:can|could|shall|may) (?:we|i) (?:collaborate|work together)\b"
     r"|\b(?:open to|interested in) (?:collaborat\w+|working together)\b"
     r"|\b(?:want|like|love) to collaborate\b|\bcollaborate with you\b",
+    re.IGNORECASE,
+)
+# Asking how to get in touch. "you" must follow the verb, so "How did you reach 20 sources?"
+# and "Can I talk to you about…" are not contact questions.
+_CONTACT = re.compile(
+    r"\b(?:contact|reach|e-?mail|message|mail|connect with|get in touch with|find|follow) (?:you|u)\b"
+    r"|\bget in touch\b|\breach out\b"
+    r"|\b(?:your|ur) (?:e-?mail|mail id|contact|linked ?in|git ?hub(?! (?:actions|pages|copilot)))"
+    r"|^\W*(?:contact|e-?mail|linked ?in|git ?hub)(?: (?:details|info|id|address|profile|link))?\W*$",
     re.IGNORECASE,
 )
 # Only the open question: "What do you love about Python?" is answered normally.
@@ -173,6 +182,8 @@ def fixed_answer_id(question: str, facts: dict[str, str]) -> str | None:
         fact_id = "client-work-01"
     elif _COLLABORATE.search(question):
         fact_id = "collab-01"
+    elif _CONTACT.search(question):
+        fact_id = "contact-all"
     elif (named := _ROLE_NAMED.search(question)) and "role-01" in facts:
         phrase = " ".join(_words(named["what"]))
         fact_id = "role-01" if phrase and f" {phrase} " in f" {' '.join(_words(facts['role-01']))} " else None

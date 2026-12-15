@@ -53,6 +53,19 @@ class FixedAnswers(unittest.TestCase):
                   "Can you build REST APIs?", "How did you build the website?", "Do you work with Python?"]:
             self.assertIsNone(fixed_answer_id(q, facts), q)
 
+    def test_contact_questions(self):
+        facts = {"contact-all": "x", "client-work-01": "y", "collab-01": "z"}
+        for q in ["How can I contact you?", "How do I reach you?", "What is your email?", "what's ur email id",
+                  "Where can I find you online?", "How can I get in touch?", "Can I email you?",
+                  "What's your LinkedIn?", "Your GitHub profile?", "contact details", "email", "How do I reach out?"]:
+            self.assertEqual(fixed_answer_id(q, facts), "contact-all", q)
+        # Client work and collaboration keep their own approved text.
+        self.assertEqual(fixed_answer_id("Are you open to client work?", facts), "client-work-01")
+        for q in ["How did you reach 20 sources?", "Can I talk to you about the scene?", "Did you use GitHub Actions?",
+                  "How did you build the contact form?", "Did you use your GitHub Actions for CI?",
+                  "What is your phone number?", "How did you find your first project?"]:
+            self.assertIsNone(fixed_answer_id(q, facts), q)
+
     def test_what_do_you_love(self):
         facts = {"love-01": "x"}
         for q in ["What do you love?", "what do u like to do", "What do you enjoy doing?", "What are your hobbies?",

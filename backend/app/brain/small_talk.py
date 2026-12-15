@@ -79,6 +79,17 @@ _PATTERNS = [
         "Sure, what would you like to know?",
     ),
     (
+        # Conversation starters: "So, we will start.", "Shall we begin?", "Ready?", "Can I ask you something?"
+        r"(?:(?:ok(?:ay)?|so|alright|right|well)\W+)?"
+        r"(?:(?:shall|can|could|should|may) (?:we|i) (?:start|begin|get started)|"
+        r"let'?s (?:start|begin|get started|go|do (?:this|it))|let us (?:start|begin)|"
+        r"we(?: will|'ll| can| shall| may)? (?:start|begin|get started)|"
+        r"(?:are (?:you|u) |r u |i'?m |we'?re )?ready(?: to (?:start|begin))?|start|begin|get started|"
+        r"(?:can|may|could) i ask (?:you )?(?:something|anything|a (?:few )?questions?|some questions))"
+        r"(?: now| then| please)?",
+        "Sure, let's start! You can ask me about {topics}.",
+    ),
+    (
         r"(?:help|what can (?:i|we) ask(?: (?:you|u))?|what (?:can|do) you (?:answer|talk about)|"
         r"what can you (?:tell me|do))",
         "You can ask me about {topics}, or how to contact me.",

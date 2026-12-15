@@ -32,11 +32,16 @@ class SmallTalk(unittest.TestCase):
             "kind of you": ["You are great", "you're really impressive", "Nice work!", "great project",
                             "Your project is amazing", "I like it", "ok I love your work, thanks"],
             "what would you like": ["yes", "sure please"],
+            "let's start": ["So, we will start.", "Shall we start?", "Can we begin now?", "Let's get started!",
+                            "ok let's go", "Ready?", "are you ready to start?", "I'm ready", "We can start",
+                            "Can I ask you something?", "May I ask a few questions?", "start"],
         }.items():
             for m in messages:
                 self.assertIn(expected, reply(m) or "", m)
         for m in ["okay what are your skills", "good projects?", "are you fine with relocation", "see your projects",
-                  "no experience?", "nice, where did you study"]:
+                  "no experience?", "nice, where did you study", "Let's start with your projects",
+                  "When can you start?", "Are you ready to relocate?", "Can I ask about your skills?",
+                  "when did you start coding"]:
             self.assertIsNone(reply(m), m)
 
     def test_name_questions_say_the_name(self):
