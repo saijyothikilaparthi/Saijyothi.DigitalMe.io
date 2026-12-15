@@ -14,7 +14,7 @@ cp .env.example .env      # then add your key after GROQ_API_KEY=
 ### 1.2 Python environment
 ```bash
 uv venv .venv --python 3.12
-uv pip install --python .venv/bin/python -r requirements.txt -r requirements-voice.txt
+uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python -c "import fastapi, uvicorn, chromadb, pydantic; print('ok')"
 ```
 
@@ -151,7 +151,7 @@ npm run build && npm start   # production build
 
 `NEXT_PUBLIC_BRAIN_URL` sets the API address (default `ws://localhost:8000`). It is fixed at build time. A page served over HTTPS needs a `wss://` address.
 
-## 6. Share a link from the laptop (Cloudflare quick tunnel) 🚧 (prepared 2026-12-15)
+## 6. Share a link from the laptop (Cloudflare quick tunnel)
 Everything runs on the laptop, voice included; Cloudflare gives it a public `https://….trycloudflare.com` address. No account is needed. The link works only while the laptop, the server and the tunnel are running, and **it changes every time the tunnel starts**.
 
 Once: install `cloudflared` (official build, no sudo):
@@ -170,15 +170,6 @@ cd frontend && npm run build:share && cd ..       # 1. page as plain files in fr
 - Visitors are told apart by Cloudflare's `CF-Connecting-IP` (trusted only from this machine; keep `--host 127.0.0.1`).
 - `npm run dev` on port 3000 still works for development; `frontend/.env.local` points it at the server.
 - Stop sharing: Ctrl+C in the tunnel terminal. Quick tunnels are meant for testing and have no uptime guarantee.
-
-## 7. Deploy on Vercel (manual, typed chat) 🚧 (prepared 2026-12-15)
-One Vercel project holds both parts as **Services** (Vercel beta, free on Hobby): `vercel.json` defines the `server` service (repo root, FastAPI, `server.py`) and the `page` service (`frontend`, Next.js), and sends `/chat` and `/health` to the server and everything else to the page. One address serves both, so no CORS list or server address setting is needed: the page talks to the address it was loaded from. The hosted server is text-only: `requirements.txt` holds only the server's packages (382 MB installed; Vercel's Python limit is 500 MB), and speech turns itself off when `requirements-voice.txt` isn't installed. Vercel deploys what is pushed to GitHub, so commit and push first.
-
-- vercel.com → Add New → Project → import the repo. Root Directory `./`; Application Preset **Services** (Vercel reads `vercel.json`).
-- Environment variables: `GROQ_API_KEY`; `CANARY_TOKEN` (random text from `python3 -c "import secrets; print('CNRY-' + secrets.token_hex(8))"`, so every server instance signs memory the same way); `NEXT_PUBLIC_VOICE=off` (hides Talk; fixed at build time, so redeploy after changing it).
-- Check: `https://<project>.vercel.app/health` shows `"facts": 65`, then ask a question on the page. The first request after a quiet spell downloads the search model (79 MB) and builds the index, so it is slow.
-
-**On Vercel:** files can only be written to `/tmp` (the server uses it when `VERCEL` is set); typed chat is streamed over HTTP (no 5-minute WebSocket limit applies) and its memory travels with the page; rate limits are counted per server instance; visitors are told apart by `X-Forwarded-For`.
 
 ## Troubleshooting
 | Symptom | Cause / fix |

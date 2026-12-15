@@ -27,7 +27,7 @@ things private**, and **spend nothing** (free tools and free hosting only).
 | 2026-12-06 | Checks and avatar plan | Bad-input fixes, avatar set aside (Colab rules), voice-cloning trial |
 | 2026-12-09 | Hosting search | Hugging Face too costly, Oracle chosen (sign-up later failed) |
 | 2026-12-14 | Resume and cloned voice | 48 facts from the resume, demo features, my cloned voice connected, Vercel chosen |
-| 2026-12-15 | Polish and sharing | Search fixes from my browser test, clay design, laptop sharing link, chat over HTTP streaming |
+| 2026-12-15 | Polish and sharing | Search fixes from my browser test, clay design, chat over HTTP streaming, Vercel tried and dropped, laptop sharing link |
 
 ## 1. Foundation (2 December): everything on the laptop
 
@@ -137,7 +137,7 @@ I also removed the private facts file from the project entirely (kept as a backu
 | Hugging Face Docker Spaces | Docker now needs a paid plan |
 | Render / Koyeb / Google free plans | 0.5–1 GB of memory: too little for the speech models |
 | Oracle Cloud Always Free | Chosen first (4 cores, 24 GB); a Dockerfile was written, but the account sign-up failed |
-| **Vercel (free)** | Chosen on 14 December for the typed chat |
+| Vercel (free) | Chosen on 14 December for the typed chat; tried on 15 December and dropped (see below) |
 
 The Dockerfile and the Ollama code were removed in the 14 December clean-up.
 
@@ -183,6 +183,17 @@ can't edit it, and facts are looked up again by id), so follow-ups work on any s
 The clean-up removed the duplicate synchronous answer path and merged the answer code that chat
 and voice had each copied.
 
+### Trying Vercel, and why I dropped it
+I deployed on Vercel's free plan as one project (the page and the server together). The page loaded,
+but every question failed. Vercel's logs showed why: the server's packages (about 380 MB, mostly
+ChromaDB and the large libraries it brings along) were installed onto a temporary disk of about
+500 MB at every start, and downloading the 79 MB search model then filled it: `No space left on
+device`. It worked on my laptop because the laptop has gigabytes free.
+
+Replacing ChromaDB with a small search of our own (65 facts fit in about 100 KB of memory) would have
+fixed it, but the hosted twin would still have had no voice. **Decision:** remove the Vercel project
+and its code, and share the full twin, voice included, from my laptop through a Cloudflare tunnel.
+
 ## Decisions and why
 
 | Decision | Why |
@@ -196,7 +207,7 @@ and voice had each copied.
 | Speech on the laptop | Free; hosted options were paid or too small |
 | Companion (private) mode set aside | Public mode is enough for now |
 | Cloned voice with Pocket TTS | Free and local; Sarvam was paid |
-| Laptop + Cloudflare tunnel to share | The only free way to include the cloned voice |
+| Laptop + Cloudflare tunnel to share | The only free way to include the cloned voice; Vercel's free disk was too small even for typed chat |
 | HTTP streaming for chat, WebSocket for voice | Each fits its traffic; chat memory survives hosting limits |
 
 ## What I learned (short version)
@@ -216,6 +227,6 @@ and voice had each copied.
 ## Where it stands
 
 - Works on the laptop: typed and voice chat, my cloned voice, visitor types, clay design.
-- Shareable from the laptop through a Cloudflare tunnel; prepared for Vercel (typed chat).
-- Open: a real deployment, a fact saying Opulence is live (so "Is it live?" can answer), the avatar,
+- Shared from the laptop through a Cloudflare tunnel (works while the laptop is on; the link changes each start).
+- Open: an always-on link, a fact saying Opulence is live (so "Is it live?" can answer), the avatar,
   and Groq's daily limit for many visitors. Details in [PROJECT_STATE.md](PROJECT_STATE.md).

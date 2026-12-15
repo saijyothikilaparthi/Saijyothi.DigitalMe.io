@@ -11,7 +11,6 @@ import { useVoice } from "../lib/useVoice.ts";
 import { ClayIcon } from "./ClayIcon.tsx";
 
 // "off" hides the Talk button, for a server without speech (the hosted one).
-const VOICE_ON = process.env.NEXT_PUBLIC_VOICE !== "off";
 
 export default function Home() {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -152,17 +151,15 @@ export default function Home() {
           {talking && voice.problem && ` ${voice.problem}`}
         </p>
         <form onSubmit={submit}>
-          {VOICE_ON && (
-            <button
-              type="button"
-              className={talking ? "mic on" : "mic"}
-              onClick={talking ? voice.stop : voice.start}
-              disabled={voice.state === "finishing" || (!talking && isOpen(turns.at(-1)))}
-              aria-pressed={talking}
-            >
-              {!talking ? "Talk" : voice.state === "listening" && voice.hearing === "hearing" ? "Done" : "Stop"}
-            </button>
-          )}
+          <button
+            type="button"
+            className={talking ? "mic on" : "mic"}
+            onClick={talking ? voice.stop : voice.start}
+            disabled={voice.state === "finishing" || (!talking && isOpen(turns.at(-1)))}
+            aria-pressed={talking}
+          >
+            {!talking ? "Talk" : voice.state === "listening" && voice.hearing === "hearing" ? "Done" : "Stop"}
+          </button>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

@@ -18,7 +18,6 @@ Endpoints
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 import logging
 import os
@@ -85,38 +84,30 @@ def _load_speaker(engine: RAGEngine) -> Speaker | None:
 
 
 def voice_enabled() -> bool:
-    """Speech needs requirements-voice.txt, which the hosted server doesn't install.
-    VOICE=off turns it off on the laptop too."""
-    return os.environ.get("VOICE", "").lower() != "off" and importlib.util.find_spec("faster_whisper") is not None
-
-
-_setup_lock = asyncio.Lock()
+    """VOICE=off starts the server with typed chat only (faster start, less memory)."""
+    return os.environ.get("VOICE", "").lower() != "off"
 
 
 async def _ready(app: FastAPI) -> None:
-    """Loads the models once. Called at start (lifespan) and again by every endpoint, so the
-    server also works where the start-up step isn't run, such as some hosted platforms."""
+    """Loads the models once, at start. Tests set app.state.ready to skip it."""
     if getattr(app.state, "ready", False):
         return
-    async with _setup_lock:
-        if getattr(app.state, "ready", False):
-            return
-        app.state.limits = Limits()
-        engine = RAGEngine()
-        await asyncio.to_thread(engine.ingest_persona)
-        await engine.awarmup()
-        app.state.engine = engine
-        app.state.stt = app.state.speaker = None
-        if voice_enabled():
-            stt = Transcriber(hotwords=engine.persona.get("speech_hints"))
-            stt.warmup()
-            app.state.stt = stt
-            app.state.speaker = _load_speaker(engine)
-        else:
-            log.info("Voice is off: typed chat only")
-        # One transcription at a time across all connections: each already uses 4 threads.
-        app.state.stt_lock = asyncio.Lock()
-        app.state.ready = True
+    app.state.limits = Limits()
+    engine = RAGEngine()
+    await asyncio.to_thread(engine.ingest_persona)
+    await engine.awarmup()
+    app.state.engine = engine
+    app.state.stt = app.state.speaker = None
+    if voice_enabled():
+        stt = Transcriber(hotwords=engine.persona.get("speech_hints"))
+        stt.warmup()
+        app.state.stt = stt
+        app.state.speaker = _load_speaker(engine)
+    else:
+        log.info("Voice is off: typed chat only")
+    # One transcription at a time across all connections: each already uses 4 threads.
+    app.state.stt_lock = asyncio.Lock()
+    app.state.ready = True
 
 
 @asynccontextmanager
@@ -126,19 +117,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Digital Me Brain", lifespan=lifespan)
-# A page served from another address (npm run dev, a separately hosted page) calls /chat
-# across origins; browsers allow that only for the origins listed here.
+# The page from npm run dev (another port) calls /chat across origins; browsers allow that only for the origins listed here.
 app.add_middleware(CORSMiddleware, allow_origins=sorted(ALLOWED_ORIGINS), allow_methods=["GET", "POST"],
                    allow_headers=["content-type"])
 
-# Vercel's proxy sets X-Forwarded-For to the visitor's address (it replaces any value the
-# visitor sent), so it is used there; elsewhere the connection's own address is used.
-_BEHIND_VERCEL = bool(os.environ.get("VERCEL"))
-
-
 def _visitor(connection: Request | WebSocket) -> str:
-    if _BEHIND_VERCEL and (forwarded := connection.headers.get("x-forwarded-for")):
-        return forwarded.split(",")[0].strip()
     own = connection.client.host if connection.client else "unknown"
     # Through a Cloudflare Tunnel every visitor arrives from this machine (cloudflared), and
     # Cloudflare names the real visitor in CF-Connecting-IP. Only trusted from this machine:
@@ -171,7 +154,6 @@ def _sse(event: dict) -> str:
 
 @app.get("/health")
 async def health() -> dict:
-    await _ready(app)
     engine: RAGEngine = app.state.engine
     return {"status": "ok", "model": engine.model, "facts": engine.collection.count(), "voice": app.state.stt is not None}
 
@@ -179,7 +161,6 @@ async def health() -> dict:
 @app.post("/chat")
 async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
     """Typed chat: one streamed answer per request (Server-Sent Events)."""
-    await _ready(app)
     if not _allowed(request):
         log.warning("refused a request from origin %s", request.headers.get("origin"))
         raise HTTPException(403, "This page isn't allowed to use the twin.")
@@ -219,7 +200,6 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
 
 @app.websocket("/ws/talk")
 async def ws_talk(ws: WebSocket) -> None:
-    await _ready(ws.app)
     limits: Limits = ws.app.state.limits
     visitor = _visitor(ws)
     if not _allowed(ws):

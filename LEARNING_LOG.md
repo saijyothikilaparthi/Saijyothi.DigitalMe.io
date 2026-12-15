@@ -138,3 +138,6 @@ BM25 let a fact in on a single shared word, whatever its meaning distance: "The 
 
 ## 2026-12-15: HTTP streaming for chat, WebSocket for voice
 AI chat is one question → one streamed reply, which plain HTTP (Server-Sent Events) does well and every host and proxy supports. WebSockets suit traffic that flows both ways at once, like a microphone stream with replies coming back. On a serverless host the difference matters: Vercel cuts a WebSocket after 5 minutes and a reconnect may reach another instance, so memory kept in the server's RAM is lost. Moving the memory into a signed token that the page sends back keeps follow-ups working anywhere. The signature matters: memory sent by the browser is otherwise editable, and the earlier turns go into the prompt.
+
+## 2026-12-15: a free serverless host's disk is part of the budget
+On Vercel's free plan, a Python function whose packages are too big to ship is given them at start-up, installed into the same small temporary disk (about 500 MB) that the app writes to. ChromaDB alone brings about 380 MB of packages (Kubernetes, gRPC, OpenTelemetry clients) that a 65-fact search never uses, so the 79 MB model download ran out of space. Lesson: measure installed package size and every runtime download against the host's disk, not only memory, and read the host's runtime logs before guessing.

@@ -56,7 +56,7 @@ You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22 and a free
 git clone https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io.git
 cd Saijyothi.DigitalMe.io
 uv venv .venv --python 3.12
-uv pip install --python .venv/bin/python -r requirements.txt -r requirements-voice.txt
+uv pip install --python .venv/bin/python -r requirements.txt
 cp .env.example .env            # then put your Groq key in .env
 ```
 

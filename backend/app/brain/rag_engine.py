@@ -16,7 +16,6 @@ import asyncio
 import hashlib
 import json
 import logging
-import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,14 +47,9 @@ DATA_DIR = PROJECT_ROOT / "data"
 PERSONA_PATH = DATA_DIR / "persona.json"
 # Gitignored. Facts here are tagged private and only retrievable with include_private=True.
 PRIVATE_PERSONA_PATH = DATA_DIR / "persona.private.json"
-# On Vercel only /tmp can be written (and it's emptied when an instance stops), so the search
-# index, the marker and the embedding model go there; Vercel sets VERCEL=1.
-ON_VERCEL = bool(os.environ.get("VERCEL"))
-WRITABLE_DIR = Path("/tmp/digital-me") if ON_VERCEL else DATA_DIR
-CHROMA_DIR = WRITABLE_DIR / "chroma"
+CHROMA_DIR = DATA_DIR / "chroma"
 # Gitignored. The leak-detection marker, kept so the system prompt is the same after a restart.
-# On Vercel set CANARY_TOKEN, or each new instance makes its own.
-CANARY_PATH = WRITABLE_DIR / ".canary"
+CANARY_PATH = DATA_DIR / ".canary"
 # Facts embedded at once when the index is built. All 65 in one batch peaked at 760 MB of
 # memory; batches of 8 at 375 MB (measured 2026-12-15).
 EMBED_BATCH = 8
@@ -149,13 +143,9 @@ class RAGEngine:
         # One instance for the process: Chroma's default embedding function reloads the
         # model on every call. Same model, so stored vectors stay compatible.
         self.embed = ONNXMiniLM_L6_V2()
-        if ON_VERCEL:
-            # Downloaded on first use; the default under the home folder isn't writable there.
-            self.embed.DOWNLOAD_PATH = WRITABLE_DIR / "onnx_models" / self.embed.MODEL_NAME
-        WRITABLE_DIR.mkdir(parents=True, exist_ok=True)
         self.canary = load_canary(CANARY_PATH)
-        # Signs the typed chat's memory (memory.py). Derived from the marker, so every server
-        # instance sharing CANARY_TOKEN accepts the same memory and nothing else is configured.
+        # Signs the typed chat's memory (memory.py). Derived from the marker, so memory sent
+        # before a restart is still accepted and nothing else is configured.
         self.memory_key = hashlib.sha256(b"memory:" + self.canary.encode()).digest()
         self.system_prompt = self._build_system_prompt()
 

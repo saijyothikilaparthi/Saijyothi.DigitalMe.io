@@ -67,5 +67,6 @@ Progress, results and open questions live in `PROJECT_STATE.md`; this section li
 | 2026-12-14 | Deploy on Vercel (free plan), typed chat first. The owner approved committing and pushing the work done up to then. |
 | 2026-12-15 | The twin is shared from the owner's laptop through a Cloudflare quick tunnel (full features, link changes each start). The Vercel setup stays prepared but isn't used for now; deployment is done by the owner by hand. |
 | 2026-12-15 | Typed chat uses HTTP streaming (Server-Sent Events) with a signed memory token; voice keeps its WebSocket. |
+| 2026-12-15 | Vercel dropped after its deploy failed (temporary disk full); the Vercel project and Vercel-only code are removed. The twin is shared only through the Cloudflare quick tunnel from the laptop. |
 | 2026-12-15 | Contact questions ("How can I contact you?", "What's your email?") get the fixed text of fact `contact-all` (email, LinkedIn, GitHub), without the LLM. |
 | 2026-12-04 | Work paused after `c0a531b`. An autonomous work loop is not started until the owner says "go"; whether the agent may commit and push on its own is still to be answered. |

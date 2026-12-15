@@ -111,12 +111,11 @@ question gets a polite reason (429 on `POST /chat`, a reply on `/ws/talk`).
 **Why HTTP streaming for chat and a WebSocket for voice (2026-12-15):** a typed question gets one
 streamed reply, which plain HTTP does well everywhere; voice streams audio both ways at once, which
 needs a WebSocket. Typed chat's memory travels as a token signed with a key derived from the
-marker (`brain/memory.py`), so it survives reconnects and any number of server instances; the facts
+marker (`brain/memory.py`), so it survives reconnects and restarts; the facts
 are looked up again by id, and an edited token is ignored.
 
-At startup (or, where the start-up step isn't run, on the first request: `_ready` in `main.py`) the
-server loads the facts (embedded 8 at a time), the speech-to-text model and, if present, the voice.
-Speech is skipped when `faster_whisper` isn't installed or `VOICE=off`; `/ws/talk` then sends an
+At startup (`_ready` in `main.py`) the server loads the facts (embedded 8 at a time), the speech-to-text model and, if present, the voice.
+Speech is skipped with `VOICE=off`; `/ws/talk` then sends an
 error and closes. One transcription runs at a time. Chroma and speech work run off the event loop.
 
 **Sharing from the laptop (owner's choice, 2026-12-15):** `npm run build:share` exports the page to
@@ -126,13 +125,10 @@ if set, else its own address (`lib/brain.ts`). WebSockets from the server's own 
 whatever the address (Origin equals Host); visitors behind the tunnel are told apart by
 `CF-Connecting-IP`, trusted only from 127.0.0.1.
 
-**Hosting on Vercel (prepared 2026-12-15, set aside for the laptop link):** two Vercel projects from the repo. The server
-(`server.py` at the root, `requirements.txt` only, Python 3.12) is text-only; with `VERCEL` set it
-writes its index, marker and embedding model under `/tmp/digital-me` and takes the visitor's address
-from `X-Forwarded-For`. The page (`frontend/`) gets `NEXT_PUBLIC_BRAIN_URL=wss://…` and
-`NEXT_PUBLIC_VOICE=off`. Measured in a rehearsal with only `requirements.txt` installed: 382 MB of
-packages, peak memory 399 MB, first start downloads the 79 MB search model. On Vercel's free plan a
-WebSocket lasts at most 5 minutes; typed chat no longer uses one, and voice doesn't run there.
+**Why not a free host (2026-12-15):** a Vercel deploy was tried. Its free servers install the
+packages (about 380 MB, mostly ChromaDB) into a temporary disk of about 500 MB at every start, and
+the 79 MB search model then filled it (`No space left on device`); speech and the cloned voice
+wouldn't fit at all. The owner chose the laptop link instead (see `JOURNEY.md`).
 
 ## 6. Speed
 
