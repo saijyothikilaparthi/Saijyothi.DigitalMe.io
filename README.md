@@ -8,7 +8,7 @@ that looks like me and speaks in my voice.
 
 **Status: early development.** It runs on a laptop and is not deployed online yet.
 
-![The chat page answering questions about skills and projects](docs/images/chat.png)
+![The chat page in its dark clay style: the heading, clay pictures of a laptop, a graduation cap, a robot and a rocket, visitor types and suggested questions](docs/images/chat.png)
 
 ## What works
 
