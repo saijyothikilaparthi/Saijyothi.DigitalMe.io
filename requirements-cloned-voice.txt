@@ -1,0 +1,20 @@
+# Optional: speak in the owner's cloned voice (backend/app/voice/cloned_tts.py).
+# Kept apart from requirements.txt because PyTorch is large; without these the twin
+# speaks with Kokoro. Install on top of requirements.txt:
+#   uv pip install --python .venv/bin/python -r requirements-cloned-voice.txt --index-strategy unsafe-best-match
+# The CPU-only PyTorch build comes from PyTorch's own index (the default one also
+# downloads GPU libraries, several GB).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+pocket-tts==4.0.1
+einops==0.8.2
+jinja2==3.1.6
+markupsafe==3.0.4
+mpmath==1.3.0
+networkx==3.7
+python-multipart==0.0.34
+safetensors==0.8.0
+scipy==1.18.1
+sentencepiece==0.2.3
+setuptools==84.2.1
+sympy==1.14.0
