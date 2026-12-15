@@ -132,3 +132,9 @@ A follow-up such as "Is it live?" was only joined with the earlier question when
 
 ## 2026-12-14: Groq's free limit is per day
 `openai/gpt-oss-20b` on Groq's free plan allowed **100 requests per day** for this account (HTTP 429, "requests per day (RPD): Limit 100"). Fast test runs used it up; the twin then gave its fallback answers. Test search without the model where possible, and keep model runs small.
+
+## 2026-12-15: one shared word is weak evidence
+BM25 let a fact in on a single shared word, whatever its meaning distance: "The one good." matched "build a good home" (distance 0.91). A distance limit on keyword matches alone had no safe cut-off (good matches went up to 0.86, bad ones started at 0.91). What separates them is the word: good keyword matches are names (React, LLMs, WhatsApp), which facts write with capitals or digits. So a far keyword match now needs a name or two shared words.
+
+## 2026-12-15: HTTP streaming for chat, WebSocket for voice
+AI chat is one question → one streamed reply, which plain HTTP (Server-Sent Events) does well and every host and proxy supports. WebSockets suit traffic that flows both ways at once, like a microphone stream with replies coming back. On a serverless host the difference matters: Vercel cuts a WebSocket after 5 minutes and a reconnect may reach another instance, so memory kept in the server's RAM is lost. Moving the memory into a signed token that the page sends back keeps follow-ups working anywhere. The signature matters: memory sent by the browser is otherwise editable, and the earlier turns go into the prompt.

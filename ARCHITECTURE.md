@@ -20,11 +20,11 @@ flowchart TB
       E[RAGEngine ✅]
       DB[(ChromaDB ✅)]
       G[Guardrails ✅]
-      T[Kokoro TTS ✅]
+      T[Cloned voice: Pocket TTS, or Kokoro TTS ✅]
     end
     L[Groq language model ✅]
     Av[Avatar renderer 📐]
-    P <-->|/ws/chat| API
+    P <-->|POST /chat, streamed| API
     Mic -.->|/ws/talk| API
     API --> V --> E
     API --> E
@@ -48,8 +48,10 @@ flowchart TB
    question naming something no fact mentions retrieves nothing; hire and role questions get the
    owner's approved text, word for word; introductions return the "about" facts.
 4. **Search** (`rag_engine.py`): a fact qualifies by cosine distance ≤ 0.7 (`MAX_DISTANCE`,
-   provisional) or a BM25 keyword match on a distinctive word. Results are merged by reciprocal rank
-   fusion and the top 3 kept. A follow-up ("Is it live?", `memory.py`) that finds nothing, or nothing closer than
+   provisional) or a BM25 keyword match on a distinctive word. A keyword match on a fact beyond 0.7 counts only if
+   the shared word is a name in that fact (capital not at sentence start, or a digit: React, LLMs) or two
+   or more words are shared (`keyword.is_specific_match`). Results are merged by reciprocal rank
+   fusion and the top 3 kept. A follow-up ("Is it live?", "Can you explain in simple terms?", `memory.py`) that finds nothing, or nothing closer than
    0.35 (`FOLLOW_UP_STRONG`), is searched again with each earlier question joined on; a strong
    joined match wins at once, otherwise the closest joined result is used.
    Facts marked `only_when_asked` (contact details and invitations to get in touch) are left out
@@ -81,7 +83,7 @@ flowchart TB
 
 | Layer | Holds | Where | Status |
 |---|---|---|---|
-| Working memory | Last 3 turns that reached the model | RAM, one per WebSocket connection | ✅ |
+| Working memory | Last 3 turns that used facts | Typed chat: a signed token the page sends back with each question; voice: RAM, per WebSocket connection | ✅ |
 | Facts | Skills, projects, education, interests | ChromaDB `knowledge_base`, from `data/persona.json` | ✅ |
 | Identity and tone | Name, title, rules | `data/persona.json` → system prompt | ✅ |
 | Episodic memory and goals | The owner's private mode | `backend/app/companion/` (placeholders) | 📐 |
@@ -97,17 +99,40 @@ flowchart TB
 | Endpoint | Request | Response |
 |---|---|---|
 | `GET /health` | — | `{"status","model","facts"}` |
-| `POST /chat` | `{"question": str(1–500), "k": int(1–5)=3, "audience"?: recruiter\|client\|developer\|visitor}` | `{"answer","sources":[{id,category,distance}],"links":[{label,url}],"topics":[str],"ttft_ms","total_ms"}`; invalid input returns 422. No memory |
-| `WS /ws/chat` | `{"question","k"}`, repeatable on one socket | `sources` (with `links`) → `token`… → `topics` → `done{ttft_ms,total_ms}`; invalid input returns `{"type":"error"}` and the socket stays open |
+| `POST /chat` | `{"question": str(1–500), "audience"?: recruiter\|client\|developer\|visitor, "memory"?: token}` | Server-Sent Events: `sources` (with `links`) → `token`… → `topics` → `done{ttft_ms,total_ms,memory}`. Send the `memory` token from `done` with the next question for follow-ups. Invalid input 422; over a limit 429 with the reason in `detail`; another website's page 403 |
 | `WS /ws/talk` | optional `?audience=`; binary PCM messages (≤ 64,000 bytes each); `{"type":"stop"}` when the mic closes | `ready`; per turn `speech_start`, `speech_end`, `transcript`, `sources`, `token`…, `topics`, `audio{sample_rate,pcm}`… (base64 16-bit mono, ≤ 1 s each), `done{stt_ms,ttft_ms,total_ms,audio_ms}` or `no_speech`; `idle` after stop; `error`. Events carry `turn`; a repeated turn number replaces what was shown |
 
 **Limits** (`guardrails/limits.py`): 10 questions a minute and 100 an hour per visitor (IP), 800 a day
 in total; 5 chat and 2 voice connections per visitor (20 and 3 in total); voice audio no faster than a
-microphone and sessions up to 10 minutes. WebSockets from other websites' pages are refused
-(`ALLOWED_ORIGINS`). An over-limit question gets a polite reply (429 on `POST /chat`).
+microphone and sessions up to 10 minutes. Requests and WebSockets from other websites' pages are refused
+(`ALLOWED_ORIGINS`, plus the server's own address); `ALLOWED_ORIGINS` is also the CORS list. An over-limit
+question gets a polite reason (429 on `POST /chat`, a reply on `/ws/talk`).
 
-At startup the server loads the facts, the speech-to-text model and, if present, the voice. One
-transcription runs at a time. Chroma and speech work run off the event loop.
+**Why HTTP streaming for chat and a WebSocket for voice (2026-12-15):** a typed question gets one
+streamed reply, which plain HTTP does well everywhere; voice streams audio both ways at once, which
+needs a WebSocket. Typed chat's memory travels as a token signed with a key derived from the
+marker (`brain/memory.py`), so it survives reconnects and any number of server instances; the facts
+are looked up again by id, and an edited token is ignored.
+
+At startup (or, where the start-up step isn't run, on the first request: `_ready` in `main.py`) the
+server loads the facts (embedded 8 at a time), the speech-to-text model and, if present, the voice.
+Speech is skipped when `faster_whisper` isn't installed or `VOICE=off`; `/ws/talk` then sends an
+error and closes. One transcription runs at a time. Chroma and speech work run off the event loop.
+
+**Sharing from the laptop (owner's choice, 2026-12-15):** `npm run build:share` exports the page to
+`frontend/out/`, which the server serves at `/` when present, so one address serves page and chat.
+A Cloudflare quick tunnel gives that address a public link. The page uses `NEXT_PUBLIC_BRAIN_URL`
+if set, else its own address (`lib/brain.ts`). WebSockets from the server's own page are accepted
+whatever the address (Origin equals Host); visitors behind the tunnel are told apart by
+`CF-Connecting-IP`, trusted only from 127.0.0.1.
+
+**Hosting on Vercel (prepared 2026-12-15, set aside for the laptop link):** two Vercel projects from the repo. The server
+(`server.py` at the root, `requirements.txt` only, Python 3.12) is text-only; with `VERCEL` set it
+writes its index, marker and embedding model under `/tmp/digital-me` and takes the visitor's address
+from `X-Forwarded-For`. The page (`frontend/`) gets `NEXT_PUBLIC_BRAIN_URL=wss://…` and
+`NEXT_PUBLIC_VOICE=off`. Measured in a rehearsal with only `requirements.txt` installed: 382 MB of
+packages, peak memory 399 MB, first start downloads the 79 MB search model. On Vercel's free plan a
+WebSocket lasts at most 5 minutes; typed chat no longer uses one, and voice doesn't run there.
 
 ## 6. Speed
 

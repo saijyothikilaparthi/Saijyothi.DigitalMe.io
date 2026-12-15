@@ -14,7 +14,7 @@ cp .env.example .env      # then add your key after GROQ_API_KEY=
 ### 1.2 Python environment
 ```bash
 uv venv .venv --python 3.12
-uv pip install --python .venv/bin/python -r requirements.txt
+uv pip install --python .venv/bin/python -r requirements.txt -r requirements-voice.txt
 .venv/bin/python -c "import fastapi, uvicorn, chromadb, pydantic; print('ok')"
 ```
 
@@ -58,24 +58,11 @@ Startup loads the search and speech models (the first start downloads them). Wai
 
 ```bash
 curl localhost:8000/health
-curl localhost:8000/chat -H 'content-type: application/json' -d '{"question":"What skills do you have?"}'
+curl -N localhost:8000/chat -H 'content-type: application/json' -d '{"question":"What skills do you have?"}'
 ```
-Interactive docs: http://localhost:8000/docs
+`/chat` streams Server-Sent Events (`data: {...}` lines: sources, tokens, topics, done); `-N` shows them as they arrive. Interactive docs: http://localhost:8000/docs
 
-WebSocket test (`websockets` is installed with `uvicorn[standard]`):
-```bash
-.venv/bin/python -c "
-import asyncio, json, websockets
-async def main():
-    async with websockets.connect('ws://localhost:8000/ws/chat') as ws:
-        await ws.send(json.dumps({'question': 'What skills do you have?'}))
-        while (m := json.loads(await ws.recv()))['type'] != 'done':
-            print(m.get('text', m), end='', flush=True)
-        print('\n', m)
-asyncio.run(main())"
-```
-
-Each WebSocket connection remembers its last 3 turns, so send follow-ups (`"Is it live?"`) on the **same** socket. `POST /chat` has no memory. Memory is RAM only and is gone when the socket closes.
+Follow-ups: the `done` event carries a `memory` token; send it back as `"memory"` with the next question (`"Is it live?"`). The server signs it, so an edited token is ignored. The web page does this for you.
 
 To stop a background server, don't use `pkill -f "uvicorn ..."` from a script whose own command line contains that text: it kills the script's shell too. Stop it with Ctrl+C or by its process id.
 
@@ -126,11 +113,23 @@ cd -
 - Optional settings: `TTS_MODEL_DIR`, `TTS_MODEL` (`kokoro-v1.0.onnx` is the 326 MB full-precision file), `TTS_VOICE` (default `af_heart`).
 - The API server speaks if these files are present, and otherwise answers in text only. The first start also synthesizes the fixed replies (about a minute) into `data/tts_cache/`; they are remade when their wording, the voice or the model changes.
 - Pronunciation uses `phonemizer` (GPL-3) with eSpeak NG.
-- F5-TTS (voice clone) is not installed.
+
+### 3.3 Cloned voice (optional, verified 2026-12-14)
+The twin speaks in the owner's own voice when Pocket TTS (Kyutai) is installed and a prepared voice exists; otherwise it uses Kokoro. Only clone a voice with that person's consent.
+```bash
+uv pip install --python .venv/bin/python -r requirements-cloned-voice.txt --index-strategy unsafe-best-match
+# once, from a clean 15 s recording (the model, about 1.1 GB, downloads on first use):
+.venv/bin/python -m backend.app.voice.cloned_tts prepare data/media/voice_clip_original.wav
+.venv/bin/python -m backend.app.voice.cloned_tts say "Hello there." --out hello.wav
+```
+- The voice is saved to `data/media/my_voice.safetensors` (gitignored; `CLONED_VOICE_FILE` overrides). Preparing took 11.5 s; loading it at start takes about 4 s.
+- `TTS_ENGINE=kokoro` forces the stock voice. Respellings for the cloned voice go in `"pronunciation_cloned"` in `data/persona.json` (Kokoro's `"pronunciation"` is not used for it).
+- Speed on the owner's i5-1235U: 0.66-0.72 s of work per second of speech with 2 threads; peak memory about 1 GB.
+- Licences: Pocket TTS code MIT, model weights CC-BY-4.0 (credit Kyutai).
 
 **Names said wrongly:** add them to `"pronunciation"` in `data/persona.json`, for example `{"Jyothi": "Joethee"}`, and restart the server. Only the audio changes, not the text.
 
-**Contact details:** a fact with `"only_when_asked": true` is used only when someone asks about contact, collaboration or client work.
+**Contact details:** a fact with `"only_when_asked": true` is used only when someone asks about contact, collaboration or client work. Questions that ask how to get in touch get the text of `contact-all` word for word (no model call), so edit that fact to change the reply.
 
 **Visitor types:** `"audiences"` in `data/persona.json` holds each type's welcome, tone and the fact ids that answer "tell me about your work". If you use this project for yourself, change these too.
 
@@ -152,6 +151,40 @@ npm run build && npm start   # production build
 
 `NEXT_PUBLIC_BRAIN_URL` sets the API address (default `ws://localhost:8000`). It is fixed at build time. A page served over HTTPS needs a `wss://` address.
 
+## 6. Share a link from the laptop (Cloudflare quick tunnel) 🚧 (prepared 2026-12-15)
+Everything runs on the laptop, voice included; Cloudflare gives it a public `https://….trycloudflare.com` address. No account is needed. The link works only while the laptop, the server and the tunnel are running, and **it changes every time the tunnel starts**.
+
+Once: install `cloudflared` (official build, no sudo):
+```bash
+mkdir -p ~/.local/bin
+curl -fsSL -o ~/.local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+chmod +x ~/.local/bin/cloudflared
+```
+Each time (three terminals, from the repo root):
+```bash
+cd frontend && npm run build:share && cd ..       # 1. page as plain files in frontend/out (again after page changes)
+.venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8765 --ws-max-size 65536   # 2. server: also serves the page
+~/.local/bin/cloudflared tunnel --url http://localhost:8765                               # 3. prints the link to share
+```
+- The page connects back to the address it was opened from, so nothing is rebuilt when the link changes. The server accepts its own page whatever the address, and still refuses other websites.
+- Visitors are told apart by Cloudflare's `CF-Connecting-IP` (trusted only from this machine; keep `--host 127.0.0.1`).
+- `npm run dev` on port 3000 still works for development; `frontend/.env.local` points it at the server.
+- Stop sharing: Ctrl+C in the tunnel terminal. Quick tunnels are meant for testing and have no uptime guarantee.
+
+## 7. Deploy on Vercel (manual, typed chat) 🚧 (prepared 2026-12-15)
+The page and the server are two Vercel projects made from the same GitHub repo. The hosted server is text-only: `requirements.txt` holds only the server's packages (382 MB installed; Vercel's Python limit is 500 MB), and speech turns itself off when `requirements-voice.txt` isn't installed. Vercel deploys what is pushed to GitHub, so commit and push first.
+
+**Project 1, the server** (vercel.com → Add New → Project → import the repo):
+- Root Directory: the repo root. Framework Preset: FastAPI (or Other). Vercel finds `server.py`, reads `.python-version` (3.12) and installs `requirements.txt`; `vercel.json` leaves the page, docs and tests out of the bundle.
+- Environment variables: `GROQ_API_KEY`; `CANARY_TOKEN` (any random text, e.g. from `python3 -c "import secrets; print('CNRY-' + secrets.token_hex(8))"`); `ALLOWED_ORIGINS` (the page's address, added after project 2 exists, e.g. `https://your-page.vercel.app`; redeploy after changing it).
+- Check: `https://<server>.vercel.app/health` shows `"facts": 65`. The first request after a quiet spell downloads the search model (79 MB) and builds the index, so it is slow.
+
+**Project 2, the page** (import the same repo again):
+- Root Directory: `frontend`. Framework Preset: Next.js.
+- Environment variables: `NEXT_PUBLIC_BRAIN_URL=https://<server>.vercel.app` and `NEXT_PUBLIC_VOICE=off` (hides Talk). Both are fixed at build time, so redeploy after changing them.
+
+**On Vercel:** files can only be written to `/tmp` (the server uses it when `VERCEL` is set); typed chat is streamed over HTTP (no 5-minute WebSocket limit applies) and its memory travels with the page; rate limits are counted per server instance; visitors are told apart by `X-Forwarded-For`.
+
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---|---|
@@ -161,4 +194,5 @@ npm run build && npm start   # production build
 | First start hangs for minutes | Models are downloading (one-time) |
 | Every answer is "I don't have that in my knowledge base yet" | No facts were loaded (all still `TODO`) or nothing matched closely enough (`MAX_DISTANCE`) |
 | Web page opens but every answer is "Sorry, I couldn't answer that" | The browser can't reach the server. If something else holds port 8000 (on Windows, check `netsh interface portproxy show all`), run the server with `--port 8765`, set `NEXT_PUBLIC_BRAIN_URL=ws://localhost:8765` in `frontend/.env.local`, and restart `npm run dev` |
+| Hosted page: every answer is "Sorry, I couldn't answer that" | `NEXT_PUBLIC_BRAIN_URL` is wrong (must be the server's `https://` address, no slash at the end) or the server refuses the page: `ALLOWED_ORIGINS` must be the page's exact address, then redeploy the server |
 | Port 8000 already in use | An old server is still running: `ps -eo pid,args \| grep "[u]vicorn"` and stop that process |

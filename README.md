@@ -26,8 +26,8 @@ that looks like me and speaks in my voice.
 ```mermaid
 flowchart LR
     V[Visitor] -- types --> W[Web page<br/>Next.js]
-    W -- WebSocket --> S[Server<br/>FastAPI]
-    W -. microphone .-> A[Speech to text] -.-> S
+    W -- HTTP streaming --> S[Server<br/>FastAPI]
+    W -. microphone, WebSocket .-> A[Speech to text] -.-> S
     S --> R[Search the facts<br/>ChromaDB + keywords]
     R -- nothing relevant --> F[Fixed reply]
     R -- up to 3 facts --> M[Language model<br/>Groq]
@@ -45,7 +45,7 @@ model write an answer from only those. Design details are in [ARCHITECTURE.md](A
 | Server | Python, FastAPI | Your machine |
 | Fact search | ChromaDB (all-MiniLM-L6-v2) and BM25 | Your machine |
 | Language model | `openai/gpt-oss-20b` on [Groq](https://console.groq.com) (free tier) | Groq's servers |
-| Speech | Silero VAD, Faster-Whisper, Kokoro-82M | Your machine |
+| Speech | Silero VAD, Faster-Whisper; the owner's cloned voice with [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai (CC-BY-4.0 weights), or Kokoro-82M | Your machine |
 
 ## Quick start
 
@@ -56,7 +56,7 @@ You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22 and a free
 git clone https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io.git
 cd Saijyothi.DigitalMe.io
 uv venv .venv --python 3.12
-uv pip install --python .venv/bin/python -r requirements.txt
+uv pip install --python .venv/bin/python -r requirements.txt -r requirements-voice.txt
 cp .env.example .env            # then put your Groq key in .env
 ```
 
@@ -74,6 +74,8 @@ npm install
 npm run dev
 ```
 
+To share a link from your laptop (voice included), see section 6 of [SETUP_GUIDE.md](SETUP_GUIDE.md).
+
 Press **Talk** to ask by voice (the browser will ask for the microphone). Spoken replies need two
 extra model files; without them the server answers in text.
 See [SETUP_GUIDE.md](SETUP_GUIDE.md) for that and for troubleshooting.
@@ -89,7 +91,7 @@ are found reliably.
 
 ```
 backend/app/
-  main.py          server: HTTP and WebSocket endpoints
+  main.py          server: streamed HTTP chat, voice WebSocket, the built page
   brain/           fact search, prompt, language model, memory
   guardrails/      input cleaning, leak and fact checks
   voice/           end-of-speech detection, speech to text, text to speech
@@ -128,6 +130,7 @@ file yet**, so please ask before reusing the code elsewhere.
 | Document | What's in it |
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up, change and submit code |
+| [JOURNEY.md](JOURNEY.md) | How the project was built: what came first, what changed and why |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Design, API and measured speed |
 | [SETUP_GUIDE.md](SETUP_GUIDE.md) | Full setup, editing facts, troubleshooting |
 | [PROJECT_STATE.md](PROJECT_STATE.md) | Roadmap and the detailed work log |

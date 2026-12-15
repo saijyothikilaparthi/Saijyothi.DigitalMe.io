@@ -6,7 +6,7 @@ Any AI coding agent (Claude Code, Copilot, Cursor, etc.) working in this repo mu
 **At session start**, read these in order before writing code:
 1. `AGENTS.md` (this file): the rules
 2. `PROJECT_STATE.md`: where we are and what's next
-3. `ARCHITECTURE.md`: how the system fits together
+3. `ARCHITECTURE.md`: how the system fits together (`JOURNEY.md` for why it is this way)
 4. `SETUP_GUIDE.md` / `LEARNING_LOG.md`: as needed for the task
 
 **At session end** (or after any milestone or sub-task), update the docs using the matrix in section 5, then stage the changes with a conventional commit message.
@@ -44,6 +44,7 @@ Any AI coding agent (Claude Code, Copilot, Cursor, etc.) working in this repo mu
 | A dependency, install step, env var, or run command changes | `SETUP_GUIDE.md` + `requirements.txt` |
 | A new concept is learned or a non-obvious bug is fixed | `LEARNING_LOG.md` |
 | A rule or convention changes | `AGENTS.md` (and `CONTRIBUTING.md` if it affects contributors) |
+| A milestone, a big decision or a change of direction | `JOURNEY.md` (what was tried, what happened, why) |
 | What works, how to start it, or the project layout changes | `README.md` |
 
 ## 6. Standing decisions from the owner
@@ -64,4 +65,7 @@ Progress, results and open questions live in `PROJECT_STATE.md`; this section li
 | 2026-12-06 | The owner said to work through the remaining laptop-side steps in a loop and to say when Colab needs their action. Commit and push still only when asked. |
 | 2026-12-09 | Hosting must be free (no paid tier). |
 | 2026-12-14 | Deploy on Vercel (free plan), typed chat first. The owner approved committing and pushing the work done up to then. |
+| 2026-12-15 | The twin is shared from the owner's laptop through a Cloudflare quick tunnel (full features, link changes each start). The Vercel setup stays prepared but isn't used for now; deployment is done by the owner by hand. |
+| 2026-12-15 | Typed chat uses HTTP streaming (Server-Sent Events) with a signed memory token; voice keeps its WebSocket. |
+| 2026-12-15 | Contact questions ("How can I contact you?", "What's your email?") get the fixed text of fact `contact-all` (email, LinkedIn, GitHub), without the LLM. |
 | 2026-12-04 | Work paused after `c0a531b`. An autonomous work loop is not started until the owner says "go"; whether the agent may commit and push on its own is still to be answered. |

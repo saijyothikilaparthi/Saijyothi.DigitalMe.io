@@ -1,11 +1,13 @@
 # PROJECT_STATE — Digital Me
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-15_
 
 This file has two parts: the **current state** (first three sections) and a dated **work log** below them. Log entries describe the project as it was then; for example, early entries use a local model that has since been replaced.
 
 ## Current state
-Typed and voice chat work in a web page, with visitor types, answered by a hosted model on Groq from the owner's public facts, with traffic limits and a fallback when the model fails. Voice audio starts late for long answers, with pauses (deferred by the owner). Voice is tested with synthetic speech and the owner's informal trial. Not deployed.
+Typed and voice chat work in a web page on the owner's laptop (clay design), with visitor types, answered by a hosted model on Groq from the owner's public facts (65), with traffic limits and a fallback when the model fails. Typed chat streams over HTTP (Server-Sent Events) with a signed memory token; voice uses a WebSocket. **The twin speaks in the owner's cloned voice** (Pocket TTS, laptop only). Shareable from the laptop through a Cloudflare quick tunnel (needs `cloudflared` installed); prepared for Vercel (typed chat). Not deployed. The full story is in `JOURNEY.md`.
+
+**Biggest open problem: Groq's free limit is 100 requests per day per model** on this account (checked 2026-12-14 for all 5 chat models offered; the bigger-limit Llama models are no longer offered). When it runs out, every answer becomes "I can't write a full answer right now, but here's something I can tell you…" plus the closest facts. This happened twice on 2026-12-14 during testing.
 
 ## Roadmap
 **Version 1: a twin that can be shared**
@@ -13,31 +15,45 @@ Typed and voice chat work in a web page, with visitor types, answered by a hoste
 - [x] Server with text and voice endpoints; web page with typed and voice chat
 - [x] Hosted model, visitor types, contact details only when asked
 - [x] Rate limits, connection caps, origin check (#9); fallback when Groq fails (#10)
+- [x] Suggested questions, "Answered from" topics, ask-again for unclear input, friendly chat (2026-12-14)
+- [x] Resume facts and "did you use X in project Y" facts (2026-12-14)
+- [ ] **More free model answers per day** (see Next action 1)
+- [ ] Deploy on Vercel (free plan), typed chat first
 - [ ] Faster speech (#7), deferred
 - [ ] The owner's own recorded test questions (#12)
-- [ ] Choose hosting and deploy
 
 **Version 2**
-- [ ] Cloned voice: Pocket TTS chosen and under trial (not connected to the twin)
+- [x] Cloned voice: Pocket TTS connected on the laptop (2026-12-14); not on the public site
 - [ ] Avatar (#13): realistic face set aside; an animated browser character is an option
 
-**Resume:** added by hand as facts (2026-12-14); no automatic document ingestion. **Not planned:** Companion Mode (placeholders only).
+**Resume:** added by hand as facts; no automatic document ingestion. **Not planned:** Companion Mode (placeholders only).
 
-## Next action
-1. Commit today's work (staged).
-2. Voice cloning: the owner listens to the new versions; if none sounds like them, record a new sample in a quiet room, speaking conversationally.
-3. Deploy on Vercel's free plan, page and server (owner's choice, 2026-12-14; Oracle's account sign-up failed). Typed chat first, then voice if it fits. Needs: today's work committed and pushed, a Vercel account, and server changes (search index built at start, `CANARY_TOKEN`, fixed spoken replies made at build, reconnect after Vercel's 5-minute connection limit).
+## Next action (start here)
+1. **Model limit — waiting for the owner's choice.** Proposed, in order:
+   a. Back-up Groq models: when `openai/gpt-oss-20b` hits its daily limit, try `openai/gpt-oss-120b`, then `qwen/qwen3.8-27b` (each has its own 100 a day → about 300). Change in `backend/app/brain/llm.py` only. No new account.
+   b. Reuse answers to repeated questions (the suggested questions) so they cost no requests.
+   c. Optional, needs the owner's OK (changes the 12-05 "Groq only" decision) and a free Google AI Studio key: Gemini Flash-Lite as the last back-up (reported about 500 a day; check the real number on AI Studio's rate-limit page). NVIDIA's free API was ruled out: reported as prototyping-only.
+   While testing, avoid runs that call the model many times; the search eval and unit tests don't use it.
+2. **Commit the cloned-voice work** (uncommitted, see below) when the owner says so.
+3. **Deploy on Vercel** (free Hobby plan; the owner's choice). The owner creates an account ("Continue with GitHub") and runs `! npm i -g vercel` and `! vercel login`. Then server changes: build the search index at start, set `CANARY_TOKEN` as a Vercel setting, reconnect after Vercel's 5-minute connection limit, typed chat only (PyTorch and the speech models won't fit). Expect a few seconds' delay for the first visitor after a quiet spell; measure it.
 
-**Needed from the owner:** a verdict on the cloned voice versions; about 10 recorded questions with their exact words. Open: licence file; whether the tools fact should keep "Entire.io".
+**Uncommitted (2026-12-14, all tests pass):** `backend/app/voice/cloned_tts.py`, `backend/tests/test_cloned_tts.py`, `requirements-cloned-voice.txt`, the server choosing the cloned voice (`backend/app/main.py`), facts `proj-digitalme-how` and `used-speech` mentioning the cloned voice, and docs. Suggested commits: `feat: speak in the owner's cloned voice` and `docs: record the cloned voice and the model limit`.
+
+**Needed from the owner:**
+- Choice on the model limit (Next action 1).
+- Listen to `data/media/check_name.wav` vs `check_name_respelled.wav` (name as written vs respelled "Joethee") and `check_answer.wav`; say how voice answers sound and how fast they start in the browser.
+- Answers still missing for the twin: weaknesses, internship or work experience, joining date and relocation, salary, five-year plan, AI Karyashala (what, how long, why), friendly questions 7-13 (`data/visitor_questions.json`).
+- Open: licence file; whether the tools fact should keep "Entire.io".
 
 ## Known issues
 Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.DigitalMe.io/issues). Details not filed there:
+- Groq: 100 requests per day per model (above).
+- "Are you an AI?" gets "I am not an AI", which is untrue; it needs an honest fixed reply. Private questions (age, marriage, phone) should get a polite "I keep that private".
 - The sentence check is word overlap, not fact checking; remembered facts count as sources.
 - Skill, hire and role checks only cover anticipated phrasings.
 - The leak guard only catches the exact marker.
-- 2 of 10 should-refuse search cases (salary, work experience) and 3 of 18 follow-up cases fail: "And Django?", "Who was it built for?" (after Opulence) and "Which tools did you use for it?" (after AI Varta). A follow-up only gets the earlier question joined on when it finds nothing by itself; a weak match to an unrelated fact stops that.
-- A pause longer than about 1.75 s splits a spoken question in two; there is no interrupting a reply.
-- Another voice in the background keeps a spoken question open until 15 s, and its words join the question. The Done button ends it early.
+- Search eval (2026-12-15): answerable 61/61, privacy 5/5, refusal 10/13, follow-up 17/19. Failing: salary, work experience and "Angular?" (should find nothing but match nearby facts), "And Django?" and "What about Angular?" (match the frontend facts, so the twin may answer with its real skills instead of saying no).
+- Voice: speech-to-text took 5.2 s in the one end-to-end test with the cloned voice (may have been slowed by a second model loaded at the time); a pause longer than about 1.75 s splits a spoken question in two; there is no interrupting a reply; another voice in the background keeps a question open until 15 s (the Done button ends it early).
 
 ## Handoff notes
 - Unit tests: `.venv/bin/python -m unittest discover -s backend/tests -t .`
@@ -47,8 +63,9 @@ Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.Digi
 
 ## Environment (owner's machine)
 - Intel i5-1235U, WSL2 with 4.9 GB RAM + 4 GB swap, CPU only; Python 3.12.3 (uv), Node 22
-- Language model: Groq `openai/gpt-oss-20b` (`GROQ_API_KEY` in `.env`)
-- Server on port 8765 here, because a Windows port-forwarding rule takes 8000
+- Language model: Groq `openai/gpt-oss-20b` (`GROQ_API_KEY` in `.env`); free limit 100 requests a day
+- Cloned voice: `data/media/my_voice.safetensors` (from `voice_clip_original.wav`; gitignored); Pocket TTS installed from `requirements-cloned-voice.txt`
+- Server on port 8765 here, because a Windows port-forwarding rule takes 8000; the page is http://localhost:3000 (opening the server's own address gives 404, which is normal)
 - Entire.io is deliberately not enabled in this repo (owner's decision, 2026-12-02)
 
 ## Commits
@@ -76,6 +93,11 @@ Tracked as [GitHub issues](https://github.com/saijyothikilaparthi/Saijyothi.Digi
 | `85eb666` | feat: write replies with a hosted model on Groq | ✅ |
 | `1964e9a` | docs: make the project clear for visitors and contributors | ✅ |
 | `fdf4128` | feat: talk to the twin from the web page | ✅ |
+| `69a1b25` | docs: record the web voice commit | ✅ |
+| `324ae09` | feat: suggest questions per visitor and limit abuse | ✅ |
+| `6400337` | feat: answer interview questions from resume facts | ✅ |
+| `803c24f` | refactor: remove the local model and Docker files | ✅ |
+| `9d089f8` | docs: record the facts, the cleanup and the Vercel plan | ✅ |
 
 ## Work log
 
@@ -504,3 +526,36 @@ Same 10 questions, same prompt and public facts, one run. Full reply times:
 - **Core Java and Angular removed (owner, "for now"):** from the skills facts, the updated resume and the study sheet; the Java certifications stay. Eval cases "Angular?" and "What about Angular?" now expect nothing; both fail (they retrieve the frontend facts, like "And Django?"). Eval: answerable 61/61, privacy 5/5, refusal 8/11, follow-up 16/18.
 - **Owner: no Next.js and no certifications on the resume** (the facts keep both). The resume's last section is now Languages only.
 - **Cleanup before deploying (owner's request):** removed the local-model (Ollama) code path, the `ollama` package and its test (the local model was dropped on 12-05); the server now refuses to start without `GROQ_API_KEY`, and the private-facts guard always applies. Deleted the unused `Dockerfile` and `.dockerignore` (Oracle plan). `frontend/AGENTS.md`, written by `next dev` on every run, is ignored in git. Kept on purpose: `backend/app/companion/` placeholders and `docs/blueprint/IMPLEMENTATION.md` (owner's earlier decisions), and the `joblib`, `cloudpickle` and `dlinfo` pins (needed by `phonemizer`). The cloned-voice trial was never in this repo. Unit tests 119 pass; eval unchanged.
+
+## Session — 2026-12-14: the owner's cloned voice connected
+- The owner listened to the trial files and chose `cloned_2.wav`: Pocket TTS with the 15 s `voice_clip_original.wav`. The earlier "doesn't sound like me" was about Kokoro heard on the page, not the clone. Trial leftovers deleted at the owner's request (10 files and the unused `pocket-tts-without-voice-cloning` model); kept `my_voice.aac`, `voice_clip_original.wav`, `cloned_2.wav`.
+- Added `backend/app/voice/cloned_tts.py` (`ClonedSynthesizer`, same interface as Kokoro's) and `requirements-cloned-voice.txt` (optional: PyTorch 2.15.0 CPU build and Pocket TTS 4.0.1, kept out of `requirements.txt` so CI and the hosted server stay small). The server uses the cloned voice when `data/media/my_voice.safetensors` exists and Pocket TTS is installed; `TTS_ENGINE=kokoro` forces the stock voice. 6 new tests with a stand-in model (125 pass).
+- Measured: preparing the voice 11.5 s (once); loading 4.3 s; 0.66-0.72 s of work per second of speech with 2 threads (4: 0.72-0.83, 8: 0.92-0.95); peak memory about 1 GB. First start made the 29 fixed replies in 185.6 s; later starts load them.
+- End to end on `/ws/talk` with a spoken question: heard correctly, 19.5 s spoken answer in the cloned voice; speech-to-text 5.2 s, first answer word 7.6 s, all done 32.3 s (the question ran right after the cloned model was loaded in a second process, so these may be slow).
+- Facts `proj-digitalme-how` and `used-speech` now say the twin speaks in the owner's cloned voice with Pocket TTS.
+- The cloned voice stays on the laptop: it isn't planned for the public site, and nothing in it is published without the owner's consent.
+- For the owner to judge: `data/media/check_name.wav` vs `check_name_respelled.wav` (name said as written vs respelled "Joethee"), and `check_answer.wav`.
+
+## Session — 2026-12-15: owner's browser test, two search fixes
+- Page showed "Sorry, I couldn't answer that" for everything: `frontend/.env.local` points to port 8765 but the server was started on 8000. Start the server with `--port 8765` (or delete `.env.local`).
+- **Follow-ups that ask to restate:** "Can you explain in simple terms?" (after AI Varta) wasn't seen as a follow-up, so it was answered from Digital Me facts. `memory.py` now also treats "in simple/plain terms", "simpler", "elaborate", "in more detail" and a bare "explain" (nothing named after it) as referring back; "Can you explain RAG?" stays standalone.
+- **One shared common word pulled in unrelated facts:** "The one good." got the dream-home fact (via "good", distance 0.91); "How did you know what to look like?" got the role fact (via "look", 0.99). A keyword match on a fact beyond 0.7 now needs a name or two shared words (`keyword.is_specific_match`). Side effects in the eval: only third-place facts changed for 7 questions; "Does Opulence send WhatsApp notifications?" now gets three Opulence facts.
+- Measured: unit tests 129 pass (4 new); eval answerable 61/61, privacy 5/5, refusal 10/13 (2 new cases pass; salary, work experience and "Angular?" still fail as before), follow-up 17/19 (1 new case passes). No Groq requests used by the eval.
+- Found, not fixed: no fact answers "What kind of projects can you build?" (the model pieces one together and the sentence check can drop all of it), and nothing answers rates or pricing. Both need the owner's wording.
+- **Conversation starters** ("So, we will start.", "Shall we begin?", "Ready?", "Can I ask you something?") now get a fixed "Sure, let's start! You can ask me about…" (`small_talk.py`, no Groq request). Before, they matched no fact and got "I haven't shared that". Unit tests 129 pass (12 starters and 5 real questions such as "When can you start?" added to the existing tests); eval unchanged.
+- **Page restyled as claymorphism** (owner's request): only `frontend/app/globals.css` changed, class names and markup untouched. Pastel surfaces, large radii, clay shadows (outer lift plus light and dark inner shadows); header, answers and the input bar are clay cards, the input is pressed in, and the selected visitor type, Ask and an active mic are tinted. Dark mode kept; text contrast 5.9:1 (light) and 7.6:1 (dark) on the accent; focus outlines; animations off with reduced motion. Verified: `npm test` 16 pass, `npm run build` succeeds. Not verified visually by the agent (headless Chromium is missing `libnspr4`); the owner checks it in the browser. `docs/images/chat.png` in the README still shows the old look.
+- **Clay cartoon pictures** (owner's request): `frontend/app/ClayIcon.tsx` draws 7 pictures as inline SVG (laptop, graduation cap, rocket, robot, light bulb, envelope, heart), clay-shaded by one SVG filter; no image files or new packages. Four float in the header, a robot welcomes an empty chat, and each answer gets one by its topic (`frontend/lib/illustrations.ts`: Education/Certifications → cap, Skills → laptop, projects and Work → rocket, Digital Me and no topic → robot, Goals → bulb, Contact → envelope, About/Interests/Personality → heart). Verified: typecheck, `npm test` 18 pass (2 new), `npm run build`, and the dev page serves the pictures. Not checked visually by the agent (no working headless browser).
+- **Page heading now "Saijyothi Kilaparthi"** (owner, UI only): `frontend/app/page.tsx`. The tab title, the facts, what the twin says and its pronunciation keep "Sai Jyothi Kilaparthi".
+- **Dark mode background is black** (owner): page `#000000`, cards `#1a1a1c`, buttons `#262629`, all neutral instead of blue-tinted; violet accent and clay pictures unchanged. Light mode unchanged. Build passes.
+- **Contact questions get a fixed reply** (owner approved): "How can I contact you?" once got "I haven't shared that" (the sentence check dropped the model's reply; a rerun worked), and "How do I reach you?" found no fact at all. New fact `contact-all` (`fixed_only`, with LinkedIn and GitHub links) is given word for word for contact questions (`_CONTACT` in `questions.py`), without calling Groq; client-work and collaboration questions keep their own text. Verified: unit tests 130 pass (1 new test, 12 contact and 7 non-contact phrasings), eval answerable 61/61 (2 contact cases now also accept `contact-all`), refusal 10/13, follow-up 17/19, unchanged otherwise.
+- **Memory measured for hosting** (owner asked about Render's free plan: 512 MB RAM, 0.1 CPU, sleeps after 15 min idle). Peak memory on the laptop: text chat as it is now 760 MB, all of it from embedding the 65 facts in one batch at start (117 → 759 MB); embedding in batches of 8: 375 MB; with the search index built in advance: 277 MB after 15 searches. Adding speech-to-text: 1082 MB; plus Kokoro: 1122 MB (the cloned voice needs about 1 GB more). So on 512 MB only typed chat fits, and only with batched embedding or a prebuilt index. No code changed.
+- **Prepared for a manual Vercel deploy** (owner: "deploy on Vercel", by hand in the dashboard). `requirements.txt` now holds only the server's packages (fastapi, uvicorn, chromadb, pydantic, httpx: 382 MB installed, under Vercel's 500 MB Python limit); speech packages moved to `requirements-voice.txt` (CI installs both). Server: sets itself up on the first request if the start-up step isn't run; voice off when `faster_whisper` is missing or `VOICE=off` (`/ws/talk` then says so); on Vercel (`VERCEL` set) writes under `/tmp/digital-me` and uses `X-Forwarded-For` for limits; facts embedded 8 at a time. Added `server.py` (Vercel entry point), `.python-version` (3.12), `vercel.json` (leaves page, docs and tests out of the bundle). Page: `NEXT_PUBLIC_VOICE=off` hides Talk. Steps in SETUP_GUIDE section 6.
+  - Verified with a rehearsal: a clean environment with only `requirements.txt`, `VERCEL=1`, served through `server.py`: search model downloaded to `/tmp` (79 MB, 21 s here), `/health` 65 facts, contact reply over `/ws/chat`, another origin refused (403), `/ws/talk` says voice isn't available, peak memory 399 MB; `POST /chat` works without the start-up step. Unit tests 130 pass; page tests 18 pass; build with voice off passes. Not verified: anything on Vercel itself (needs the owner's push and dashboard steps).
+  - Open: follow-up memory restarts when Vercel closes a WebSocket (5 min on the free plan); proposed fix: the page sends its last few questions with each question.
+- **Owner chose to share from the laptop** ("I can serve on my laptop, I need to share a link with anyone"): Cloudflare quick tunnel, Vercel set aside. Changes: page connects to the address it was served from unless `NEXT_PUBLIC_BRAIN_URL` is set (`frontend/lib/brain.ts`, 3 tests); `npm run build:share` exports the page to `frontend/out/` (gitignored), served by the Python server at `/`; WebSockets from the server's own page allowed whatever the address (Origin = Host); visitor address from `CF-Connecting-IP` when the connection comes from 127.0.0.1. Verified locally on a test server (port 8791, voice off): page and assets served, `/health` 65 facts, contact reply from the own page, other origin refused (403), reply with a `CF-Connecting-IP` header. Unit tests 131 pass; page tests 21 pass. Not verified: a real tunnel (installing `cloudflared` from here was blocked; the owner installs it, SETUP_GUIDE section 6) and voice through the tunnel.
+- **Typed chat moved to HTTP streaming; voice keeps its WebSocket** (owner's decision after asking which is standard). `POST /chat` now streams Server-Sent Events (sources → tokens → topics → done) and replaces both the old JSON `POST /chat` and `WS /ws/chat`. Memory: the `done` event carries the last 3 turns as a token signed with a key derived from the marker; the page sends it back with the next question; an edited or foreign token is ignored and facts are looked up again by id (`Conversation.to_token`/`from_token`, `RAGEngine.public_facts`, 3 new tests). CORS allows `ALLOWED_ORIGINS`; a refusal returns 429/403 with a reason the page shows. Page: `lib/sse.ts` reads the stream (2 tests), `lib/brain.ts` gives http or ws addresses from one setting (either scheme), `failOpenTurn` can show the server's reason.
+  - Clean-up: removed the duplicate synchronous answer path (`stream_answer`, `answer`, `_generate`, `HostedLLM.stream` and its second HTTP client; the CLI smoke test now uses the async path), the `k` request field, `ChatResponse`/`Link` models, `MAX_MESSAGE_CHARS`, and Ollama comments; chat and voice now share one `_answer` event generator. No unused imports left (checked with Python's own parser; running an outside linter was not allowed).
+  - Verified: backend 135 tests pass, page 23 tests pass, type check and both page builds pass; CLI smoke test works. Live on a test server (port 8791, voice off): page served, CORS preflight for `localhost:3000` allowed, contact reply streamed in 0.09 s, "Tell me about Opulence" first piece 0.08 s, done 0.71 s; memory token carried the follow-up "Is it live?" to the three Opulence facts (checked without Groq). 3 Groq requests used.
+  - **Found, needs the owner's wording:** "Is it live?" after Opulence gets "I don't know": no Opulence fact *text* says it is live (only the link buttons and `used-deploy` do). Suggested: add "It's live at opulence-i58a.onrender.com." to `proj-opulence-site`.
+  - Not verified: SSE through a real Cloudflare tunnel or Vercel (buffering), voice after the refactor in a browser.
+- **Added `JOURNEY.md`** (owner's request): the project's story from the first commit, what was tried first, what happened and why each decision was made (Ollama → Groq, search, voice, hosting, HTTP vs WebSocket), built from the git history, this work log, the lessons log and the GitHub issues. AGENTS.md's doc matrix now includes it.
